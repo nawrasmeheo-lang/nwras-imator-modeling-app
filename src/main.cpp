@@ -45,7 +45,7 @@ enum class TransformTool { Move, Rotate, Scale };
 TransformTool activeTool=TransformTool::Move;
 bool transformDragging=false;
 enum class AppMode { Object, Edit, Sculpt, WeightPaint, TexturePaint, VertexPaint };
-enum class SculptBrush { Draw, Smooth };
+enum class SculptBrush { Draw, Smooth, Grab, Inflate };
 SculptBrush activeSculptBrush=SculptBrush::Draw;
 AppMode appMode=AppMode::Object;
 bool modeDropdownOpen=false;
@@ -1281,11 +1281,34 @@ void drawSculptBrushIcon(float cx,float cy,SculptBrush brush,bool active) {
         glVertex2f(cx-9,cy+8);glVertex2f(cx+9,cy+8);
         glEnd();
         glBegin(GL_LINE_STRIP);glVertex2f(cx-7,cy+4);glVertex2f(cx-2,cy+1);glVertex2f(cx+2,cy+2);glVertex2f(cx+7,cy-2);glEnd();
-    } else {
+    } else if(brush==SculptBrush::Smooth) {
         // Three gently converging contour lines represent surface smoothing.
         glBegin(GL_LINE_STRIP);glVertex2f(cx-9,cy-5);glVertex2f(cx-4,cy-2);glVertex2f(cx,cy-1);glVertex2f(cx+4,cy-2);glVertex2f(cx+9,cy-5);glEnd();
         glBegin(GL_LINE_STRIP);glVertex2f(cx-9,cy);glVertex2f(cx-4,cy+2);glVertex2f(cx,cy+3);glVertex2f(cx+4,cy+2);glVertex2f(cx+9,cy);glEnd();
         glBegin(GL_LINE_STRIP);glVertex2f(cx-7,cy+6);glVertex2f(cx-3,cy+7);glVertex2f(cx,cy+7);glVertex2f(cx+3,cy+7);glVertex2f(cx+7,cy+6);glEnd();
+    } else if(brush==SculptBrush::Grab) {
+        // Four-way hand-move glyph: a central point with outward arrows.
+        glBegin(GL_LINES);
+        glVertex2f(cx,cy);glVertex2f(cx,cy-9);
+        glVertex2f(cx,cy-9);glVertex2f(cx-3,cy-5);glVertex2f(cx,cy-9);glVertex2f(cx+3,cy-5);
+        glVertex2f(cx,cy);glVertex2f(cx,cy+9);
+        glVertex2f(cx,cy+9);glVertex2f(cx-3,cy+5);glVertex2f(cx,cy+9);glVertex2f(cx+3,cy+5);
+        glVertex2f(cx,cy);glVertex2f(cx-9,cy);
+        glVertex2f(cx-9,cy);glVertex2f(cx-5,cy-3);glVertex2f(cx-9,cy);glVertex2f(cx-5,cy+3);
+        glVertex2f(cx,cy);glVertex2f(cx+9,cy);
+        glVertex2f(cx+9,cy);glVertex2f(cx+5,cy-3);glVertex2f(cx+9,cy);glVertex2f(cx+5,cy+3);
+        glEnd();
+    } else {
+        // Inflate: a rounded surface profile with outward normal arrows.
+        glBegin(GL_LINE_LOOP);
+        for(int i=0;i<32;++i){float a=2*PI*float(i)/32;glVertex2f(cx+5.5f*std::cos(a),cy+5.5f*std::sin(a));}
+        glEnd();
+        glBegin(GL_LINES);
+        glVertex2f(cx,cy-6);glVertex2f(cx,cy-11);
+        glVertex2f(cx-2.5f,cy-8.5f);glVertex2f(cx,cy-11);glVertex2f(cx+2.5f,cy-8.5f);glVertex2f(cx,cy-11);
+        glVertex2f(cx,cy+6);glVertex2f(cx,cy+11);
+        glVertex2f(cx-2.5f,cy+8.5f);glVertex2f(cx,cy+11);glVertex2f(cx+2.5f,cy+8.5f);glVertex2f(cx,cy+11);
+        glEnd();
     }
     glLineWidth(1.0f);
 }
@@ -1416,13 +1439,13 @@ void drawToolShelf(int width,int height) {
     rect(8,viewportY,77,float(height)-viewportY-55,.032f,.034f,.037f);
     const int objectTools[11]={0,7,3,4,5,10,6,8,1,11,9};
     const int editTools[11]={0,1,7,3,4,5,8,10,6,9,11};
-    const SculptBrush sculptTools[2]={SculptBrush::Draw,SculptBrush::Smooth};
+    const SculptBrush sculptTools[4]={SculptBrush::Draw,SculptBrush::Smooth,SculptBrush::Grab,SculptBrush::Inflate};
     const int weightTools[8]={0,1,4,9,8,7,10,11};
     const int textureTools[8]={0,1,8,9,4,7,10,11};
     const int vertexTools[8]={0,1,8,9,4,7,10,11};
     const int* kinds=objectTools;int count=11;
     if(appMode==AppMode::Edit)kinds=editTools;
-    else if(appMode==AppMode::Sculpt)count=2;
+    else if(appMode==AppMode::Sculpt)count=4;
     else if(appMode==AppMode::WeightPaint){kinds=weightTools;count=8;}
     else if(appMode==AppMode::TexturePaint){kinds=textureTools;count=8;}
     else if(appMode==AppMode::VertexPaint){kinds=vertexTools;count=8;}
@@ -1435,7 +1458,8 @@ void drawToolShelf(int width,int height) {
             active=(activeSculptBrush==brush);
             rect(15,y,63,46,active?.22f:.065f,active?.15f:.073f,active?.04f:.085f);
             drawSculptBrushIcon(46.5f,y+16,brush,active);
-            drawText(25,y+29,brush==SculptBrush::Draw?"DRAW":"SMOOTH",.82f,
+            const char* brushName=brush==SculptBrush::Draw?"DRAW":brush==SculptBrush::Smooth?"SMOOTH":brush==SculptBrush::Grab?"GRAB":"INFLATE";
+            drawText(25,y+29,brushName,.82f,
                      active?1.0f:.70f,active?.78f:.73f,active?.30f:.76f);
         } else {
             rect(15,y,63,46,active?.22f:.065f,active?.15f:.073f,active?.04f:.085f);
@@ -1447,11 +1471,12 @@ void drawToolShelf(int width,int height) {
 bool selectSculptBrushAt(double x,double y) {
     if(appMode!=AppMode::Sculpt||x<15||x>78)return false;
     const float firstY=float(viewportY)+12.0f;
-    for(int i=0;i<2;++i) {
+    for(int i=0;i<4;++i) {
         const float top=firstY+float(i)*54.0f;
         if(y>=top&&y<=top+46.0f) {
-            activeSculptBrush=i==0?SculptBrush::Draw:SculptBrush::Smooth;
-            std::cout<<"Sculpt brush: "<<(activeSculptBrush==SculptBrush::Draw?"Draw":"Smooth")<<" (UI selection only)\\n";
+            activeSculptBrush=static_cast<SculptBrush>(i);
+            const char* names[4]={"Draw","Smooth","Grab","Inflate"};
+            std::cout<<"Sculpt brush: "<<names[i]<<" (UI selection only)\\n";
             return true;
         }
     }
