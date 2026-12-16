@@ -70,12 +70,14 @@ The mode dropdown remains compact. Contextual controls and panels are shown for 
 
 The Sculpt Mode tool shelf contains Draw, Smooth, Grab, and Inflate. **Grab** and **Inflate** now deform the selected object's editable control mesh while dragging in the viewport:
 - **Grab:** moves nearby control vertices in the camera's screen plane using a smooth radial falloff.
+- **Draw:** raises nearby control vertices along their averaged vertex normals.
+- **Smooth:** relaxes nearby control vertices toward the average positions of their connected neighbors, using a snapshot per stroke sample to avoid order-dependent smoothing.
 - **Inflate:** moves nearby control vertices along their averaged vertex normals.
 - **Mouse wheel over the viewport:** changes brush radius (8–240 px).
 - **[ / ]:** decrease / increase radius.
 - **, / .:** decrease / increase strength (0.05–1.0).
 
-The brush cursor displays the current radius. Deformation is stored in the control mesh and therefore passes through the existing modifier evaluation stack. The current implementation is vertex-based and screen-space weighted; it does not yet perform occlusion-aware surface picking, dynamic topology, symmetry sculpting, undo strokes, or true surface-continuous brush sampling. Draw and Smooth remain selection/UI entries and are not yet connected to deformation.
+The brush cursor displays the current radius. Deformation is stored in the control mesh and therefore passes through the existing modifier evaluation stack. The current implementation is vertex-based and screen-space weighted; it does not yet perform occlusion-aware surface picking, dynamic topology, symmetry sculpting, undo strokes, or true surface-continuous brush sampling. Draw and Smooth now perform basic control-mesh deformation. All four brushes use the same smooth radial falloff and radius/strength controls.
 
 ## Workspace modes (Stage 7 foundation)
 
