@@ -11,7 +11,16 @@
 namespace {
 constexpr float PI=3.14159265358979323846f;
 struct Vec3 { float x,y,z; };
-struct MeshObject { std::string name; std::vector<Vec3> triangles; Vec3 position{0,1,0}; float rotationY=0.0f; float scale=1.0f; bool mirrorX=false; };
+struct EditEdge { int a,b; };
+struct EditFace { std::vector<int> vertices; };
+struct EditTopology { std::vector<Vec3> vertices; std::vector<EditEdge> edges; std::vector<EditFace> faces; };
+struct MeshObject {
+    std::string name;
+    std::vector<Vec3> triangles; // Derived render cache; never the authoritative topology.
+    mutable EditTopology topology;
+    mutable bool topologyInitialized=false;
+    Vec3 position{0,1,0}; float rotationY=0.0f; float scale=1.0f; bool mirrorX=false;
+};
 std::vector<MeshObject> objects;
 int selected=0;
 float yaw=-35.0f,pitch=28.0f,distance=9.0f;
@@ -24,9 +33,6 @@ bool editMode=false;
 enum class EditSelectionMode { Vertex, Edge, Face };
 EditSelectionMode editSelectionMode=EditSelectionMode::Vertex;
 int editSelection=-1;
-struct EditEdge { int a,b; };
-struct EditFace { std::vector<int> vertices; };
-struct EditTopology { std::vector<Vec3> vertices; std::vector<EditEdge> edges; std::vector<EditFace> faces; };
 int transformAxis=0;
 double transformStartX=0,transformStartY=0;
 Vec3 transformStartPosition{0,0,0};
@@ -210,7 +216,7 @@ int gizmoHit(double x,double y,int width,int height) {
     return 0;
 }
 
-EditTopology buildEditTopology(const MeshObject& obj) {
+EditTopology buildEditTopologyFromTriangles(const MeshObject& obj) {
     EditTopology topo;
     auto vertexIndex=[&](const Vec3& p) {
         for(size_t i=0;i<topo.vertices.size();++i) {
@@ -274,7 +280,29 @@ EditTopology buildEditTopology(const MeshObject& obj) {
     return topo;
 }
 
+EditTopology buildEditTopology(const MeshObject& obj) {
+    if(!obj.topologyInitialized) {
+        obj.topology=buildEditTopologyFromTriangles(obj);
+        obj.topologyInitialized=true;
+    }
+    return obj.topology;
+}
+
+bool validateTopology(const EditTopology& topo) {
+    for(const auto& face:topo.faces) {
+        if(face.vertices.size()<3)return false;
+        for(int index:face.vertices)if(index<0||index>=int(topo.vertices.size()))return false;
+        std::vector<int> unique=face.vertices;
+        std::sort(unique.begin(),unique.end());
+        if(std::adjacent_find(unique.begin(),unique.end())!=unique.end())return false;
+    }
+    return true;
+}
+
 void rebuildMeshFromTopology(MeshObject& obj,const EditTopology& topo) {
+    if(!validateTopology(topo))return;
+    obj.topology=topo;
+    obj.topologyInitialized=true;
     obj.triangles.clear();
     for(const auto& face:topo.faces) {
         if(face.vertices.size()<3)continue;
