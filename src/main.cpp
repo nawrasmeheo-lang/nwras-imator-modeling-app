@@ -35,7 +35,6 @@ struct MeshObject {
 };
 void projectEditPoint(const MeshObject& obj,const Vec3& p,float& x,float& y,int w,int h);
 Vec3 editPointWorld(const MeshObject& obj,const Vec3& p);
-bool applySculptStroke(MeshObject& obj,double cx,double cy,double dx,double dy,SculptBrush brush,float radius,float strength);
 const std::vector<Vec3>& evaluatedMeshTriangles(const MeshObject& obj);
 EditTopology bevelTopologyAll(const EditTopology& source,float width,int segments);
 std::vector<MeshObject> objects;
@@ -49,6 +48,7 @@ bool transformDragging=false;
 enum class AppMode { Object, Edit, Sculpt, WeightPaint, TexturePaint, VertexPaint };
 enum class SculptBrush { Draw, Smooth, Grab, Inflate };
 SculptBrush activeSculptBrush=SculptBrush::Draw;
+bool applySculptStroke(MeshObject& obj,double cx,double cy,double dx,double dy,SculptBrush brush,float radius,float strength);
 bool sculptStrokeActive=false;
 double sculptCursorX=0,sculptCursorY=0,sculptStrokeLastX=0,sculptStrokeLastY=0;
 float sculptBrushRadius=72.0f,sculptBrushStrength=.35f;
