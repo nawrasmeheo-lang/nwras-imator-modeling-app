@@ -701,12 +701,15 @@ EditTopology mirrorTopologyX(const EditTopology& source) {
     }
     for(const auto& face:source.faces) {
         std::vector<int> reflected;reflected.reserve(face.vertices.size());
-        for(auto it=face.vertices.rbegin();it!=face.vertices.rend();++it) {
-            if(*it<0||*it>=int(mirrored.size()))return source;
-            reflected.push_back(mirrored[size_t(*it)]);
+        bool liesOnMirrorPlane=true;
+        for(int index:face.vertices) {
+            if(index<0||index>=int(mirrored.size()))return source;
+            if(std::abs(source.vertices[size_t(index)].x)>=1e-5f)liesOnMirrorPlane=false;
         }
-        bool duplicate=reflected==face.vertices;
-        if(!duplicate)out.faces.push_back({reflected});
+        if(liesOnMirrorPlane)continue;
+        for(auto it=face.vertices.rbegin();it!=face.vertices.rend();++it)
+            reflected.push_back(mirrored[size_t(*it)]);
+        out.faces.push_back({reflected});
     }
     if(!validateTopology(out))return source;
     rebuildTopologyEdges(out);
