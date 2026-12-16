@@ -37,7 +37,7 @@ int transformAxis=0;
 double transformStartX=0,transformStartY=0;
 Vec3 transformStartPosition{0,0,0};
 float transformStartRotation=0,transformStartScale=1;
-int viewportWidth=1100,viewportHeight=720;
+int viewportWidth=862,viewportHeight=720;
 
 void perspective(float fov,float aspect,float nearPlane,float farPlane) {
     float top=nearPlane*std::tan(fov*PI/360.0f),right=top*aspect;
@@ -231,7 +231,7 @@ void projectObject(const Vec3& p,float& sx,float& sy,int width,int height) {
 }
 void drawTransformGizmo(int width,int height) {
     if(selected<0||selected>=int(objects.size()))return;
-    float cx,cy;projectObject(objects[size_t(selected)].position,cx,cy,width,height);
+    float cx,cy;projectObject(objects[size_t(selected)].position,cx,cy,viewportWidth,height);
     if(cx<0||cx>width-214||cy<0||cy>height)return;
     glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,width,height,0,-1,1);
     glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();glDisable(GL_DEPTH_TEST);
@@ -513,7 +513,7 @@ void drawEditComponents(int width,int height) {
     if(editSelectionMode==EditSelectionMode::Vertex) {
         glPointSize(8);glBegin(GL_POINTS);
         for(size_t i=0;i<topo.vertices.size();++i) {
-            float x,y;projectEditPoint(obj,topo.vertices[i],x,y,width,height);
+            float x,y;projectEditPoint(obj,topo.vertices[i],x,y,viewportWidth,height);
             if(x<0)continue;
             if(int(i)==editSelection)glColor3f(1.0f,.82f,.18f);else glColor3f(.22f,.82f,1.0f);
             glVertex2f(x,y);
@@ -521,8 +521,8 @@ void drawEditComponents(int width,int height) {
     } else if(editSelectionMode==EditSelectionMode::Edge) {
         glLineWidth(3);glBegin(GL_LINES);
         for(size_t i=0;i<topo.edges.size();++i) {
-            float ax,ay,bx,by;projectEditPoint(obj,topo.vertices[size_t(topo.edges[i].a)],ax,ay,width,height);
-            projectEditPoint(obj,topo.vertices[size_t(topo.edges[i].b)],bx,by,width,height);
+            float ax,ay,bx,by;projectEditPoint(obj,topo.vertices[size_t(topo.edges[i].a)],ax,ay,viewportWidth,height);
+            projectEditPoint(obj,topo.vertices[size_t(topo.edges[i].b)],bx,by,viewportWidth,height);
             if(ax<0||bx<0)continue;
             if(int(i)==editSelection)glColor3f(1.0f,.82f,.18f);else glColor3f(.22f,.82f,1.0f);
             glVertex2f(ax,ay);glVertex2f(bx,by);
@@ -573,7 +573,7 @@ bool selectEditComponentAt(double x,double y,int width,int height) {
             std::vector<std::array<double,2>> projected;projected.reserve(face.vertices.size());
             bool visible=true;
             for(int index:face.vertices) {
-                float sx,sy;projectEditPoint(obj,topo.vertices[size_t(index)],sx,sy,width,height);
+                float sx,sy;projectEditPoint(obj,topo.vertices[size_t(index)],sx,sy,viewportWidth,height);
                 if(sx<0){visible=false;break;}
                 projected.push_back({double(sx),double(sy)});
             }
@@ -696,7 +696,7 @@ void selectAt(double x,double y,int width,int height) {
     }
     double best=48.0*48.0;int hit=-1;
     for(size_t i=0;i<objects.size();++i) {
-        float sx,sy;projectObject(objects[i].position,sx,sy,width,height);
+        float sx,sy;projectObject(objects[i].position,sx,sy,viewportWidth,height);
         if(sx<0)continue;
         double dx=x-sx,dy=y-sy,d2=dx*dx+dy*dy;
         if(d2<best){best=d2;hit=int(i);}
@@ -792,10 +792,12 @@ int main() {
     glEnable(GL_DEPTH_TEST);glDisable(GL_CULL_FACE);addObject(window,makeCube());
     while(!glfwWindowShouldClose(window)) {
         int width=1,height=1;glfwGetFramebufferSize(window,&width,&height);
-        glViewport(0,0,width,height);glClearColor(.045f,.047f,.052f,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
-        glMatrixMode(GL_PROJECTION);glLoadIdentity();perspective(45,float(width)/float(std::max(height,1)),.1f,100);
+        viewportWidth=std::max(width-238,1);viewportHeight=height;
+        glViewport(0,0,viewportWidth,height);glClearColor(.045f,.047f,.052f,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+        glMatrixMode(GL_PROJECTION);glLoadIdentity();perspective(45,float(viewportWidth)/float(std::max(height,1)),.1f,100);
         glMatrixMode(GL_MODELVIEW);glLoadIdentity();glTranslatef(0,-.25f,-distance);glRotatef(pitch,1,0,0);glRotatef(yaw,0,1,0);
         drawGrid();for(size_t i=0;i<objects.size();++i)drawObject(objects[i],int(i)==selected);
+        glViewport(0,0,width,height);
         drawOutliner(width,height);drawBrandFooter(width,height);drawTransformGizmo(width,height);drawEditComponents(width,height);drawViewportHeader(width,height);drawToolShelf(width,height);
         glfwSwapBuffers(window);glfwPollEvents();
     }
