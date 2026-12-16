@@ -44,10 +44,28 @@ bool dragging=false;
 enum class TransformTool { Move, Rotate, Scale };
 TransformTool activeTool=TransformTool::Move;
 bool transformDragging=false;
+enum class AppMode { Object, Edit, Sculpt, WeightPaint, TexturePaint, VertexPaint };
+AppMode appMode=AppMode::Object;
+bool modeDropdownOpen=false;
 bool editMode=false;
 enum class EditSelectionMode { Vertex, Edge, Face };
 EditSelectionMode editSelectionMode=EditSelectionMode::Vertex;
 int editSelection=-1;
+const char* appModeLabel(AppMode mode) {
+    switch(mode) {
+    case AppMode::Object:return "OBJECT MODE";
+    case AppMode::Edit:return "EDIT MODE";
+    case AppMode::Sculpt:return "SCULPT MODE";
+    case AppMode::WeightPaint:return "WEIGHT PAINT";
+    case AppMode::TexturePaint:return "TEXTURE PAINT";
+    case AppMode::VertexPaint:return "VERTEX PAINT";
+    }
+    return "OBJECT MODE";
+}
+void setAppMode(AppMode mode) {
+    appMode=mode;editMode=(mode==AppMode::Edit);modeDropdownOpen=false;
+    editSelection=-1;transformDragging=false;
+}
 int modifierSelection=-1;
 bool modifierPropertiesExpanded=false;
 bool loopCutModal=false;
@@ -1295,18 +1313,34 @@ void drawViewportHeader(int width,int height) {
     drawText(718,58,"HELP",1.42f,.88f,.89f,.90f);
     rect(0,86,float(width),54,.052f,.054f,.057f);
     rect(0,139,float(width),1,.18f,.15f,.09f);
-    // Three compact mode icons at the far left, always visible as in Blender.
-    for(int i=0;i<3;++i) {
-        float x=17.0f+float(i)*54.0f;
-        bool active=(i==0&&editSelectionMode==EditSelectionMode::Vertex)||
-                    (i==1&&editSelectionMode==EditSelectionMode::Edge)||
-                    (i==2&&editSelectionMode==EditSelectionMode::Face);
-        rect(x,92,48,42,active?.22f:.075f,active?.155f:.080f,active?.045f:.09f);
-        drawSelectionModeIcon(x+24,113,i,active);
+    // Compact Blender-style mode selector with a contextual dropdown.
+    rect(17,92,224,42,.16f,.125f,.045f);rect(19,94,220,38,.065f,.068f,.072f);
+    drawBrandCube(39,113);
+    drawText(63,107,appModeLabel(appMode),1.18f,.94f,.90f,.78f);
+    drawText(218,106,modeDropdownOpen?"^":"V",1.25f,1.0f,.75f,.18f);
+    if(modeDropdownOpen) {
+        const char* modes[6]={"OBJECT MODE","EDIT MODE","SCULPT MODE","WEIGHT PAINT","TEXTURE PAINT","VERTEX PAINT"};
+        for(int i=0;i<6;++i) {
+            const float y=139.0f+float(i)*31.0f;
+            rect(17,y,224,30,.055f,.057f,.061f);
+            if(appMode==static_cast<AppMode>(i))rect(19,y+2,220,26,.25f,.17f,.045f);
+            drawText(31,y+10,modes[i],1.10f,appMode==static_cast<AppMode>(i)?1.0f:.84f,
+                     appMode==static_cast<AppMode>(i)?.82f:.86f,appMode==static_cast<AppMode>(i)?.35f:.88f);
+        }
+    }
+    if(appMode==AppMode::Edit) {
+        for(int i=0;i<3;++i) {
+            float x=250.0f+float(i)*43.0f;
+            bool active=(i==0&&editSelectionMode==EditSelectionMode::Vertex)||
+                        (i==1&&editSelectionMode==EditSelectionMode::Edge)||
+                        (i==2&&editSelectionMode==EditSelectionMode::Face);
+            rect(x,92,38,42,active?.22f:.075f,active?.155f:.080f,active?.045f:.09f);
+            drawSelectionModeIcon(x+19,113,i,active);
+        }
     }
     const int kinds[18]={5,4,2,9,8,0,11,3,6,7,10,1,4,2,5,9,8,3};
     for(int i=0;i<18;++i) {
-        float x=190.0f+float(i)*47.0f;
+        float x=appMode==AppMode::Edit?390.0f+float(i)*47.0f:270.0f+float(i)*47.0f;
         if(x+39>float(width)-280.0f)break;
         rect(x,92,39,42,.075f,.078f,.082f);
         drawUiIcon(x+19.5f,113,kinds[i],false);
@@ -1317,7 +1351,7 @@ void drawViewportHeader(int width,int height) {
         rect(right+float(i)*48,92,40,42,.075f,.078f,.082f);
         drawUiIcon(right+20+float(i)*48,113,(i+4)%12,false);
     }
-    drawText(viewportX+20,viewportY+20,editMode?"EDIT MODE":"OBJECT MODE",1.35f,.84f,.85f,.86f);
+    drawText(viewportX+20,viewportY+20,appModeLabel(appMode),1.35f,.84f,.85f,.86f);
     drawText(viewportX+20,viewportY+42,"USER PERSPECTIVE",1.15f,.66f,.68f,.70f);
     if(knifeDrawing) {
         glColor3f(1.0f,.72f,.12f);glLineWidth(2.5f);glBegin(GL_LINES);
@@ -1337,21 +1371,42 @@ void drawToolShelf(int width,int height) {
     glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,width,height,0,-1,1);
     glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();glDisable(GL_DEPTH_TEST);
     rect(8,viewportY,77,float(height)-viewportY-55,.032f,.034f,.037f);
-    const int kinds[11]={0,7,3,4,5,10,6,8,1,11,9};
-    for(int i=0;i<11;++i) {
+    const int objectTools[11]={0,7,3,4,5,10,6,8,1,11,9};
+    const int editTools[11]={0,1,7,3,4,5,8,10,6,9,11};
+    const int sculptTools[10]={0,4,9,8,2,7,10,1,5,11};
+    const int weightTools[8]={0,1,4,9,8,7,10,11};
+    const int textureTools[8]={0,1,8,9,4,7,10,11};
+    const int vertexTools[8]={0,1,8,9,4,7,10,11};
+    const int* kinds=objectTools;int count=11;
+    if(appMode==AppMode::Edit)kinds=editTools;
+    else if(appMode==AppMode::Sculpt){kinds=sculptTools;count=10;}
+    else if(appMode==AppMode::WeightPaint){kinds=weightTools;count=8;}
+    else if(appMode==AppMode::TexturePaint){kinds=textureTools;count=8;}
+    else if(appMode==AppMode::VertexPaint){kinds=vertexTools;count=8;}
+    for(int i=0;i<count;++i) {
         float y=float(viewportY)+12.0f+float(i)*54.0f;
-        bool active=(i==2&&activeTool==TransformTool::Move)||(i==3&&activeTool==TransformTool::Rotate)||(i==4&&activeTool==TransformTool::Scale);
+        bool active=appMode==AppMode::Object&&
+            ((i==2&&activeTool==TransformTool::Move)||(i==3&&activeTool==TransformTool::Rotate)||(i==4&&activeTool==TransformTool::Scale));
         rect(15,y,63,46,active?.22f:.065f,active?.15f:.073f,active?.04f:.085f);
         drawUiIcon(46.5f,y+23,kinds[i],active);
     }
     glEnable(GL_DEPTH_TEST);glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
 }
 bool selectEditModeAt(double x,double y,int) {
-    if(y<92||y>134||x<15||x>177)return false;
-    const int index=int((x-17.0)/54.0);
-    if(index<0||index>2)return false;
-    editSelectionMode=index==0?EditSelectionMode::Vertex:index==1?EditSelectionMode::Edge:EditSelectionMode::Face;
-    editSelection=-1;return true;
+    if(y>=92&&y<=134&&x>=17&&x<=241){modeDropdownOpen=!modeDropdownOpen;return true;}
+    if(modeDropdownOpen&&x>=17&&x<=241&&y>=139&&y<325) {
+        const int index=std::clamp(int((y-139.0)/31.0),0,5);
+        setAppMode(static_cast<AppMode>(index));return true;
+    }
+    if(appMode==AppMode::Edit&&y>=92&&y<=134&&x>=250&&x<=374) {
+        const int index=int((x-250.0)/43.0);
+        if(index>=0&&index<=2) {
+            editSelectionMode=index==0?EditSelectionMode::Vertex:index==1?EditSelectionMode::Edge:EditSelectionMode::Face;
+            editSelection=-1;return true;
+        }
+    }
+    if(modeDropdownOpen){modeDropdownOpen=false;return true;}
+    return false;
 }
 void drawBrandFooter(int width,int height) {
     glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,width,height,0,-1,1);
@@ -1672,7 +1727,7 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
         }
     }
     if(k==GLFW_KEY_HOME){yaw=-35;pitch=28;distance=9;}
-    if(k==GLFW_KEY_TAB && !(mods&GLFW_MOD_SHIFT)){editMode=!editMode;editSelection=-1;transformDragging=false;updateTitle(w);}
+    if(k==GLFW_KEY_TAB && !(mods&GLFW_MOD_SHIFT)){setAppMode(editMode?AppMode::Object:AppMode::Edit);updateTitle(w);}
     if(k==GLFW_KEY_V && editMode){editSelectionMode=EditSelectionMode::Vertex;editSelection=-1;}
     if(k==GLFW_KEY_E && editMode && !(mods&GLFW_MOD_SHIFT)){editSelectionMode=EditSelectionMode::Edge;editSelection=-1;}
     if(k==GLFW_KEY_E && editMode && (mods&GLFW_MOD_SHIFT) && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Face) {
