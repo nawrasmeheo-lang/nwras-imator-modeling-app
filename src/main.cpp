@@ -71,7 +71,7 @@ const char* appModeLabel(AppMode mode) {
 }
 void setAppMode(AppMode mode) {
     appMode=mode;editMode=(mode==AppMode::Edit);modeDropdownOpen=false;
-    editSelection=-1;transformDragging=false;
+    editSelection=-1;transformDragging=false;sculptStrokeActive=false;
 }
 int modifierSelection=-1;
 bool modifierPropertiesExpanded=false;
@@ -1171,15 +1171,15 @@ void projectEditPoint(const MeshObject& obj,const Vec3& p,float& x,float& y,int 
     projectObject(editPointWorld(obj,p),x,y,w,h);
 }
 bool applySculptStroke(MeshObject& obj,double cx,double cy,double dx,double dy,SculptBrush brush,float radius,float strength) {
-    if(brush!=SculptBrush::Grab&&brush!=SculptBrush::Inflate)return false;
     if(!obj.topologyInitialized){obj.topology=buildEditTopology(obj);obj.topologyInitialized=true;}
     EditTopology& topo=obj.topology;
     if(topo.vertices.empty()||radius<2.0f)return false;
     strength=std::clamp(strength,0.0f,1.0f);
     const float moveLength=std::sqrt(float(dx*dx+dy*dy));
     if(moveLength<0.05f||strength<=0.0f)return false;
+    const bool needsNormals=brush==SculptBrush::Draw||brush==SculptBrush::Inflate;
     std::vector<Vec3> normals;
-    if(brush==SculptBrush::Inflate) {
+    if(needsNormals) {
         normals.assign(topo.vertices.size(),Vec3{0,0,0});
         for(const auto& face:topo.faces) {
             if(face.vertices.size()<3)continue;
@@ -1192,18 +1192,26 @@ bool applySculptStroke(MeshObject& obj,double cx,double cy,double dx,double dy,S
             for(int index:face.vertices){auto& v=normals[size_t(index)];v.x+=n.x;v.y+=n.y;v.z+=n.z;}
         }
     }
+    std::vector<std::vector<int>> neighbors;
+    std::vector<Vec3> original;
+    if(brush==SculptBrush::Smooth) {
+        original=topo.vertices;neighbors.resize(topo.vertices.size());
+        for(const auto& edge:topo.edges) {
+            if(edge.a<0||edge.b<0||size_t(edge.a)>=neighbors.size()||size_t(edge.b)>=neighbors.size())continue;
+            neighbors[size_t(edge.a)].push_back(edge.b);neighbors[size_t(edge.b)].push_back(edge.a);
+        }
+    }
     const float yr=yaw*PI/180.0f,pr=pitch*PI/180.0f;
     const Vec3 cameraRight{std::cos(yr),0,std::sin(yr)};
     const Vec3 cameraUp{-std::sin(yr)*std::sin(pr),std::cos(pr),std::cos(yr)*std::sin(pr)};
     bool changed=false;
     for(size_t i=0;i<topo.vertices.size();++i) {
-        const Vec3 p=topo.vertices[i];float sx,sy;
-        projectEditPoint(obj,p,sx,sy,viewportWidth,viewportHeight);
+        const Vec3 p=brush==SculptBrush::Smooth?original[i]:topo.vertices[i];
+        float sx,sy;projectEditPoint(obj,p,sx,sy,viewportWidth,viewportHeight);
         if(sx<0||sx>viewportX+viewportWidth||sy<viewportY||sy>viewportY+viewportHeight)continue;
         const float d=std::hypot(float(sx-cx),float(sy-cy));
         if(d>=radius)continue;
-        const float t=1.0f-d/radius;
-        const float weight=t*t*(3.0f-2.0f*t)*strength;
+        const float t=1.0f-d/radius,weight=t*t*(3.0f-2.0f*t)*strength;
         if(weight<=0.0001f)continue;
         Vec3 deltaLocal{0,0,0};
         if(brush==SculptBrush::Grab) {
@@ -1215,18 +1223,23 @@ bool applySculptStroke(MeshObject& obj,double cx,double cy,double dx,double dy,S
             Vec3 dw{(cameraRight.x*float(dx)-cameraUp.x*float(dy))*worldPerPixel*weight,
                     (cameraRight.y*float(dx)-cameraUp.y*float(dy))*worldPerPixel*weight,
                     (cameraRight.z*float(dx)-cameraUp.z*float(dy))*worldPerPixel*weight};
-            const float a=-obj.rotationY*PI/180.0f;
-            const float scale=std::max(obj.scale,.001f);
+            const float a=-obj.rotationY*PI/180.0f,scale=std::max(obj.scale,.001f);
             deltaLocal={(std::cos(a)*dw.x+std::sin(a)*dw.z)/scale,dw.y/scale,
                         (-std::sin(a)*dw.x+std::cos(a)*dw.z)/scale};
-        } else {
+        } else if(brush==SculptBrush::Draw||brush==SculptBrush::Inflate) {
             Vec3 n=normals[i];float len=std::sqrt(n.x*n.x+n.y*n.y+n.z*n.z);
             if(len<1e-8f)continue;
             const float step=std::clamp(moveLength,.5f,24.0f)*.006f*weight/std::max(obj.scale,.001f);
             deltaLocal={n.x/len*step,n.y/len*step,n.z/len*step};
-        }
-        topo.vertices[i].x+=deltaLocal.x;topo.vertices[i].y+=deltaLocal.y;topo.vertices[i].z+=deltaLocal.z;
-        changed=true;
+        } else if(brush==SculptBrush::Smooth) {
+            const auto& adjacent=neighbors[i];if(adjacent.empty())continue;
+            Vec3 average{0,0,0};
+            for(int index:adjacent){const Vec3& v=original[size_t(index)];average.x+=v.x;average.y+=v.y;average.z+=v.z;}
+            const float inv=1.0f/float(adjacent.size());average.x*=inv;average.y*=inv;average.z*=inv;
+            const float amount=std::clamp(moveLength*.01f,.02f,.25f)*weight;
+            deltaLocal={(average.x-p.x)*amount,(average.y-p.y)*amount,(average.z-p.z)*amount};
+        } else return false;
+        topo.vertices[i].x+=deltaLocal.x;topo.vertices[i].y+=deltaLocal.y;topo.vertices[i].z+=deltaLocal.z;changed=true;
     }
     if(changed)obj.evaluationDirty=true;
     return changed;
@@ -1688,8 +1701,9 @@ void drawOutliner(int width,int height) {
         drawText(tx,transformTop+150,"[ ]  RADIUS",1.0f,.70f,.72f,.74f);
         drawText(tx,transformTop+176,", .  STRENGTH",1.0f,.70f,.72f,.74f);
         drawText(tx,transformTop+220,"FALLOFF: SMOOTH",.96f,.79f,.81f,.83f);
-        drawText(tx,transformTop+250,"GRAB: SCREEN PLANE",.92f,.70f,.72f,.74f);
-        drawText(tx,transformTop+280,"INFLATE: VERTEX NORMALS",.88f,.70f,.72f,.74f);
+        drawText(tx,transformTop+250,"DRAW / INFLATE: NORMALS",.90f,.70f,.72f,.74f);
+        drawText(tx,transformTop+280,"SMOOTH: LAPLACIAN",.92f,.70f,.72f,.74f);
+        drawText(tx,transformTop+310,"GRAB: SCREEN PLANE",.92f,.70f,.72f,.74f);
     } else if(appMode==AppMode::WeightPaint) {
         drawText(tx,transformTop+56,"WEIGHT PAINT",1.12f,.96f,.76f,.28f);
         const char* rows[5]={"BRUSH RADIUS","STRENGTH","WEIGHT","BLEND MODE","VERTEX GROUP"};
@@ -1910,7 +1924,7 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
     // Keep the knife interaction modal: unrelated shortcuts must not change
     // selection, tools, or scene objects while the user is drawing a cut.
     if(knifeDrawing)return;
-    if(appMode==AppMode::Sculpt) {
+    if(appMode==AppMode::Sculpt&&!(mods&(GLFW_MOD_CONTROL|GLFW_MOD_ALT|GLFW_MOD_SHIFT))) {
         if(k==GLFW_KEY_LEFT_BRACKET){sculptBrushRadius=std::max(8.0f,sculptBrushRadius-5.0f);return;}
         if(k==GLFW_KEY_RIGHT_BRACKET){sculptBrushRadius=std::min(240.0f,sculptBrushRadius+5.0f);return;}
         if(k==GLFW_KEY_COMMA){sculptBrushStrength=std::max(.05f,sculptBrushStrength-.05f);return;}
@@ -2136,7 +2150,33 @@ int runModifierSelfTests() {
     check(inflateChanged&&inflateMoved&&validateTopology(inflateMesh.topology),
           "Inflate brush offsets control-mesh vertices along averaged normals");
 
-    std::cout<<"Sculpt and modifier self-tests: "<<(10-failures)<<"/10 passed\\n";
+    MeshObject drawMesh=makeCube();
+    const EditTopology drawBefore=buildEditTopology(drawMesh);
+    const bool drawChanged=applySculptStroke(drawMesh,viewportX+viewportWidth*.5,viewportY+viewportHeight*.5,
+                                              12,0,SculptBrush::Draw,500.0f,.5f);
+    bool drawMoved=false;
+    for(size_t i=0;i<drawBefore.vertices.size();++i) {
+        const auto& a=drawBefore.vertices[i];const auto& b=drawMesh.topology.vertices[i];
+        if(std::abs(a.x-b.x)+std::abs(a.y-b.y)+std::abs(a.z-b.z)>1e-6f)drawMoved=true;
+    }
+    check(drawChanged&&drawMoved&&validateTopology(drawMesh.topology),
+          "Draw brush raises control-mesh vertices along averaged normals");
+
+    MeshObject smoothMesh=makeCube();
+    smoothMesh.topology=buildEditTopology(smoothMesh);smoothMesh.topologyInitialized=true;
+    smoothMesh.topology.vertices[0].z+=0.35f;
+    const EditTopology smoothBefore=smoothMesh.topology;
+    const bool smoothChanged=applySculptStroke(smoothMesh,viewportX+viewportWidth*.5,viewportY+viewportHeight*.5,
+                                                12,0,SculptBrush::Smooth,500.0f,.5f);
+    bool smoothMoved=false;
+    for(size_t i=0;i<smoothBefore.vertices.size();++i) {
+        const auto& a=smoothBefore.vertices[i];const auto& b=smoothMesh.topology.vertices[i];
+        if(std::abs(a.x-b.x)+std::abs(a.y-b.y)+std::abs(a.z-b.z)>1e-6f)smoothMoved=true;
+    }
+    check(smoothChanged&&smoothMoved&&validateTopology(smoothMesh.topology),
+          "Smooth brush relaxes control-mesh vertices toward adjacent-vertex averages");
+
+    std::cout<<"Sculpt and modifier self-tests: "<<(12-failures)<<"/12 passed\\n";
     return failures==0?0:1;
 }
 
