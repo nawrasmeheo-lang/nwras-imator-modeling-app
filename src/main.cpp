@@ -619,6 +619,8 @@ bool bevelSelectedEdge(MeshObject& obj,int& selection) {
     constexpr float width=.20f;
     EditTopology result;result.vertices=topo.vertices;
     std::array<std::array<int,2>,2> cuts{};
+    std::vector<std::pair<std::pair<int,int>,int>> edgeCuts;
+    auto key=[](int a,int b){if(a>b)std::swap(a,b);return std::pair<int,int>{a,b};};
     for(size_t side=0;side<2;++side) {
         const auto& v=topo.faces[adjacent[side]].vertices;
         size_t i=0;while(i<v.size()&&!((v[i]==edge.a&&v[(i+1)%v.size()]==edge.b)||(v[i]==edge.b&&v[(i+1)%v.size()]==edge.a)))++i;
@@ -630,20 +632,22 @@ bool bevelSelectedEdge(MeshObject& obj,int& selection) {
         int ca=int(result.vertices.size())-1;
         result.vertices.push_back({pb.x+(pn.x-pb.x)*width,pb.y+(pn.y-pb.y)*width,pb.z+(pn.z-pb.z)*width});
         int cb=int(result.vertices.size())-1;cuts[side]={{ca,cb}};
+        edgeCuts.push_back({key(a,prev),ca});edgeCuts.push_back({key(b,next),cb});
     }
     for(size_t fi=0;fi<topo.faces.size();++fi) {
         int side=-1;for(int k=0;k<2;++k)if(adjacent[size_t(k)]==fi)side=k;
-        if(side<0){result.faces.push_back(topo.faces[fi]);continue;}
-        const auto& v=topo.faces[fi].vertices;std::vector<int> trimmed;
+        const auto& v=topo.faces[fi].vertices;std::vector<int> rebuilt;
         for(size_t i=0;i<v.size();++i) {
-            int a=v[i],b=v[(i+1)%v.size()];
+            int a=v[i],b=v[(i+1)%v.size()];rebuilt.push_back(a);
             if((a==edge.a&&b==edge.b)||(a==edge.b&&b==edge.a)) {
-                if(a==edge.a){trimmed.push_back(cuts[size_t(side)][0]);trimmed.push_back(cuts[size_t(side)][1]);}
-                else {trimmed.push_back(cuts[size_t(side)][1]);trimmed.push_back(cuts[size_t(side)][0]);}
-                ++i;
-            } else trimmed.push_back(a);
+                if(side<0)return false;
+                if(a==edge.a){rebuilt.push_back(cuts[size_t(side)][0]);rebuilt.push_back(cuts[size_t(side)][1]);}
+                else {rebuilt.push_back(cuts[size_t(side)][1]);rebuilt.push_back(cuts[size_t(side)][0]);}
+            } else {
+                for(const auto& cut:edgeCuts)if(cut.first==key(a,b)){rebuilt.push_back(cut.second);break;}
+            }
         }
-        result.faces.push_back({trimmed});
+        result.faces.push_back({rebuilt});
     }
     result.faces.push_back({{cuts[0][0],cuts[0][1],cuts[1][1],cuts[1][0]}});
     if(!validateTopology(result))return false;
