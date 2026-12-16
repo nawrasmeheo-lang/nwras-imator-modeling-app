@@ -1486,12 +1486,14 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
             auto& mod=obj.modifiers[size_t(modifierSelection)];
             if(k==GLFW_KEY_EQUAL||k==GLFW_KEY_KP_ADD) {
                 if(mod.type==ModifierType::Subdivision)mod.levels=std::min(mod.levels+1,2);
-                else mod.thickness=std::min(mod.thickness+.05f,1.0f);
+                else if(mod.type==ModifierType::Solidify)mod.thickness=std::min(mod.thickness+.05f,1.0f);
+                else return;
                 obj.evaluationDirty=true;return;
             }
             if(k==GLFW_KEY_MINUS||k==GLFW_KEY_KP_SUBTRACT) {
                 if(mod.type==ModifierType::Subdivision)mod.levels=std::max(mod.levels-1,1);
-                else mod.thickness=std::max(mod.thickness-.05f,.01f);
+                else if(mod.type==ModifierType::Solidify)mod.thickness=std::max(mod.thickness-.05f,.01f);
+                else return;
                 obj.evaluationDirty=true;return;
             }
             if(k==GLFW_KEY_PAGE_UP||k==GLFW_KEY_PAGE_DOWN) {
