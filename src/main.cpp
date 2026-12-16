@@ -45,6 +45,7 @@ bool editMode=false;
 enum class EditSelectionMode { Vertex, Edge, Face };
 EditSelectionMode editSelectionMode=EditSelectionMode::Vertex;
 int editSelection=-1;
+int modifierSelection=-1;
 bool loopCutModal=false;
 int loopCutCount=1;
 bool bevelModal=false;
@@ -1299,11 +1300,17 @@ void drawOutliner(int width,int height) {
         drawText(left+14,propTop+242,"MODIFIERS",1.45f,.96f,.70f,.18f);
         for(size_t mi=0;mi<o.modifiers.size()&&mi<5;++mi) {
             const auto& mod=o.modifiers[mi];
-            const std::string label=std::string(mod.enabled?"[ON] ":"[OFF] ")+
+            const float rowY=propTop+255+float(mi)*19.0f;
+            if(int(mi)==modifierSelection)rect(left+8,rowY-3,panelW-16,18,.22f,.15f,.035f);
+            const std::string label=std::string(int(mi)==modifierSelection?"> ":"  ")+
+                (mod.enabled?"[ON] ":"[OFF] ")+
                 (mod.type==ModifierType::Subdivision?"SUBDIV ":"SOLIDIFY ")+
-                (mod.type==ModifierType::Subdivision?std::to_string(mod.levels):std::to_string(mod.thickness));
-            drawText(left+14,propTop+263+float(mi)*18.0f,label,1.05f,.84f,.84f,.82f);
+                (mod.type==ModifierType::Subdivision?"LVL "+std::to_string(mod.levels):
+                 "TH "+std::to_string(mod.thickness));
+            drawText(left+14,rowY+2,label,1.02f,.90f,.85f,.72f);
         }
+        if(!o.modifiers.empty())drawText(left+14,propTop+255+float(std::min<size_t>(o.modifiers.size(),5))*19.0f+5,
+            "CLICK ROW  CTRL +/- EDIT",.92f,.65f,.66f,.66f);
     }
     glEnable(GL_DEPTH_TEST);glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
 }
@@ -1312,7 +1319,15 @@ void selectAt(double x,double y,int width,int height) {
     const float panelLeft=float(width)-238.0f;
     if(x>=panelLeft) {
         int row=int((y-128.0)/27.0);
-        if(row>=0&&row<static_cast<int>(objects.size())&&y>=128.0+row*27.0&&y<153.0+row*27.0)selected=row;
+        if(row>=0&&row<static_cast<int>(objects.size())&&y>=128.0+row*27.0&&y<153.0+row*27.0) {
+            selected=row;modifierSelection=-1;
+        } else if(selected>=0&&selected<int(objects.size())) {
+            const float propTop=std::max(285.0f,float(height)*.53f);
+            const int mi=int((y-(propTop+252.0f))/19.0f);
+            const auto& stack=objects[size_t(selected)].modifiers;
+            if(mi>=0&&mi<int(stack.size())&&mi<5&&y<propTop+252.0f+float(std::min<size_t>(stack.size(),5))*19.0f)
+                modifierSelection=mi;
+        }
         return;
     }
     double best=48.0*48.0;int hit=-1;
@@ -1428,8 +1443,34 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
         } else {
             stack.push_back({ModifierType::Solidify,true,1,.1f});
         }
+        modifierSelection=stack.empty()?-1:int(stack.size())-1;
         objects[size_t(selected)].evaluationDirty=true;
         return;
+    }
+    // Edit the selected modifier without changing the original control mesh.
+    if(selected>=0&&selected<int(objects.size())&&(mods&GLFW_MOD_CONTROL)&&modifierSelection>=0) {
+        auto& obj=objects[size_t(selected)];
+        if(modifierSelection<int(obj.modifiers.size())) {
+            auto& mod=obj.modifiers[size_t(modifierSelection)];
+            if(k==GLFW_KEY_EQUAL||k==GLFW_KEY_KP_ADD) {
+                if(mod.type==ModifierType::Subdivision)mod.levels=std::min(mod.levels+1,2);
+                else mod.thickness=std::min(mod.thickness+.05f,1.0f);
+                obj.evaluationDirty=true;return;
+            }
+            if(k==GLFW_KEY_MINUS||k==GLFW_KEY_KP_SUBTRACT) {
+                if(mod.type==ModifierType::Subdivision)mod.levels=std::max(mod.levels-1,1);
+                else mod.thickness=std::max(mod.thickness-.05f,.01f);
+                obj.evaluationDirty=true;return;
+            }
+            if(k==GLFW_KEY_PAGE_UP||k==GLFW_KEY_PAGE_DOWN) {
+                const int target=modifierSelection+(k==GLFW_KEY_PAGE_UP?-1:1);
+                if(target>=0&&target<int(obj.modifiers.size())) {
+                    std::swap(obj.modifiers[size_t(modifierSelection)],obj.modifiers[size_t(target)]);
+                    modifierSelection=target;obj.evaluationDirty=true;
+                }
+                return;
+            }
+        }
     }
     if(k==GLFW_KEY_HOME){yaw=-35;pitch=28;distance=9;}
     if(k==GLFW_KEY_TAB && !(mods&GLFW_MOD_SHIFT)){editMode=!editMode;editSelection=-1;transformDragging=false;updateTitle(w);}
