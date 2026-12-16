@@ -14,6 +14,18 @@ A lightweight native 3D modeling application designed for modest hardware.
 - Mesh editing: Extrude, Inset, Merge-to-nearest, Fill boundary, Subdivide, Loop Cut, Bevel, Knife, and Bridge.
 - No browser, Electron, or WebGL runtime.
 
+## Windows 10/11 x64 test build
+
+A dedicated GitHub Actions workflow builds a 64-bit Windows Release executable with MSVC and packages it as `Nwras-Imator-Modeling-App-Windows-x64.zip`. The build statically links the MSVC runtime so the test package does not depend on a separately installed Visual C++ runtime.
+
+To download it:
+1. Open the repository's **Actions** tab.
+2. Select **Windows 10 x64 build** and open the latest successful run for the `modifier-stack` branch.
+3. Under **Artifacts**, download `Nwras-Imator-Modeling-App-Windows-x64`.
+4. Extract the ZIP and run `nwras-imator.exe` on a 64-bit Windows 10/11 PC.
+
+The workflow runs the built-in topology and sculpt self-tests before uploading the package. The artifact is an unsigned test build, not an installer; Windows SmartScreen may show an unsigned-app warning. The artifact is retained for 30 days.
+
 ## Controls
 
 ### Object Mode
