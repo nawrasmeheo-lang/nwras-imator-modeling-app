@@ -90,7 +90,7 @@ The viewport header now uses a compact Blender-style mode dropdown instead of a 
 
 The left tool shelf changes its icon set according to the active mode; Vertex / Edge / Face selection controls appear only in Edit Mode. The Tab shortcut continues to switch between Object and Edit Mode.
 
-This is the workspace and UI foundation only. Sculpt deformation, weight assignment, texture painting, and vertex-color painting are not implemented by this change; those tools will be added in their respective Stage 7 work. Object Mode and Edit Mode retain their existing modeling behavior.
+This is the workspace foundation for the remaining modes. Grab and Inflate now perform basic control-mesh sculpt deformation; Draw, Smooth, weight assignment, texture painting, and vertex-color painting are not yet implemented. Object Mode and Edit Mode retain their existing modeling behavior.
 
 ## Modifier stack (Stage 6)
 
