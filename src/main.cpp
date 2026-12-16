@@ -224,9 +224,6 @@ void selectAt(double x,double y,int width,int height) {
         if(row>=0&&row<static_cast<int>(objects.size())&&y>=54.0+row*29.0&&y<79.0+row*29.0)selected=row;
         return;
     }
-    const float aspect=float(width)/float(std::max(height,1));
-    const float f=1.0f/std::tan(45.0f*PI/360.0f);
-    const float yr=yaw*PI/180.0f,pr=pitch*PI/180.0f;
     double best=48.0*48.0;int hit=-1;
     for(size_t i=0;i<objects.size();++i) {
         float sx,sy;projectObject(objects[i].position,sx,sy,width,height);
