@@ -1338,12 +1338,33 @@ void drawViewportHeader(int width,int height) {
             drawSelectionModeIcon(x+19,113,i,active);
         }
     }
-    const int kinds[18]={5,4,2,9,8,0,11,3,6,7,10,1,4,2,5,9,8,3};
-    for(int i=0;i<18;++i) {
-        float x=appMode==AppMode::Edit?390.0f+float(i)*47.0f:270.0f+float(i)*47.0f;
-        if(x+39>float(width)-280.0f)break;
+    const int objectHeader[8]={3,4,5,10,6,8,1,11};
+    const int editHeader[8]={0,1,2,7,8,9,10,11};
+    const int sculptHeader[8]={0,4,9,8,2,7,10,1};
+    const int weightHeader[8]={0,1,4,9,8,7,10,11};
+    const int textureHeader[8]={0,1,8,9,4,7,10,11};
+    const int vertexHeader[8]={0,1,8,9,4,7,10,11};
+    const int* headerTools=objectHeader;
+    if(appMode==AppMode::Edit)headerTools=editHeader;
+    else if(appMode==AppMode::Sculpt)headerTools=sculptHeader;
+    else if(appMode==AppMode::WeightPaint)headerTools=weightHeader;
+    else if(appMode==AppMode::TexturePaint)headerTools=textureHeader;
+    else if(appMode==AppMode::VertexPaint)headerTools=vertexHeader;
+    const int headerCount=appMode==AppMode::Object?8:8;
+    const float headerStart=appMode==AppMode::Edit?390.0f:270.0f;
+    for(int i=0;i<headerCount;++i) {
+        float x=headerStart+float(i)*47.0f;
+        if(x+39>float(width)-285.0f)break;
         rect(x,92,39,42,.075f,.078f,.082f);
-        drawUiIcon(x+19.5f,113,kinds[i],false);
+        drawUiIcon(x+19.5f,113,headerTools[i],false);
+    }
+    if(appMode==AppMode::Sculpt||appMode==AppMode::WeightPaint||
+       appMode==AppMode::TexturePaint||appMode==AppMode::VertexPaint) {
+        const char* controls=appMode==AppMode::Sculpt?"RADIUS  STRENGTH  FALLOFF  SYMMETRY":
+            appMode==AppMode::WeightPaint?"RADIUS  STRENGTH  WEIGHT  BLEND":
+            appMode==AppMode::TexturePaint?"RADIUS  STRENGTH  COLOR  TEXTURE":
+            "RADIUS  STRENGTH  COLOR  BLEND";
+        drawText(headerStart+8,127,controls,.72f,.72f,.74f,.76f);
     }
     // View controls on the right of the toolbar (visual controls).
     float right=float(width)-285.0f;
@@ -1479,34 +1500,86 @@ void drawOutliner(int width,int height) {
     rect(left+3,transformTop+40,39,transformH-45,.035f,.037f,.040f);
     for(int i=0;i<7;++i)drawUiIcon(left+22,transformTop+59+float(i)*39,i==0?5:i+2,i==0);
     const float tx=left+55.0f,valueX=left+235.0f;
-    if(selected>=0&&selected<int(objects.size())) {
-        const auto& o=objects[size_t(selected)];
+    if(appMode==AppMode::Object) {
         drawText(tx,transformTop+56,"LOCATION:",1.12f,.78f,.80f,.82f);
-        const float vals[3]={o.position.x,o.position.y,o.position.z};
-        for(int i=0;i<3;++i) {
-            float yy=transformTop+77+float(i)*27;
-            rect(tx+24,yy-4,220,23,.070f,.073f,.077f);
-            drawText(tx+35,yy,std::string(1,"XYZ"[i]),1.12f,.84f,.85f,.87f);
-            drawText(valueX,yy,std::to_string(vals[i]),1.12f,.94f,.95f,.96f);
-            drawText(left+panelW-25,yy,"L",.95f,.62f,.64f,.66f);
+        if(selected>=0&&selected<int(objects.size())) {
+            const auto& o=objects[size_t(selected)];
+            const float vals[3]={o.position.x,o.position.y,o.position.z};
+            for(int i=0;i<3;++i) {
+                float yy=transformTop+77+float(i)*27;
+                rect(tx+24,yy-4,220,23,.070f,.073f,.077f);
+                drawText(tx+35,yy,std::string(1,"XYZ"[i]),1.12f,.84f,.85f,.87f);
+                drawText(valueX,yy,std::to_string(vals[i]),1.12f,.94f,.95f,.96f);
+                drawText(left+panelW-25,yy,"L",.95f,.62f,.64f,.66f);
+            }
+            drawText(tx,transformTop+157,"ROTATION:",1.12f,.78f,.80f,.82f);
+            for(int i=0;i<3;++i) {
+                float yy=transformTop+178+float(i)*25;
+                rect(tx+24,yy-4,220,23,.070f,.073f,.077f);
+                drawText(tx+35,yy,std::string(1,"XYZ"[i]),1.12f,.84f,.85f,.87f);
+                float v=i==1?o.rotationY:0.0f;
+                drawText(valueX,yy,std::to_string(v),1.12f,.94f,.95f,.96f);
+                drawText(left+panelW-25,yy,"L",.95f,.62f,.64f,.66f);
+            }
+            drawText(tx,transformTop+260,"SCALE:",1.12f,.78f,.80f,.82f);
+            for(int i=0;i<3;++i) {
+                float yy=transformTop+281+float(i)*25;
+                rect(tx+24,yy-4,220,23,.070f,.073f,.077f);
+                drawText(tx+35,yy,std::string(1,"XYZ"[i]),1.12f,.84f,.85f,.87f);
+                drawText(valueX,yy,std::to_string(o.scale),1.12f,.94f,.95f,.96f);
+                drawText(left+panelW-25,yy,"L",.95f,.62f,.64f,.66f);
+            }
         }
-        drawText(tx,transformTop+157,"ROTATION:",1.12f,.78f,.80f,.82f);
-        for(int i=0;i<3;++i) {
-            float yy=transformTop+178+float(i)*25;
-            rect(tx+24,yy-4,220,23,.070f,.073f,.077f);
-            drawText(tx+35,yy,std::string(1,"XYZ"[i]),1.12f,.84f,.85f,.87f);
-            float v=i==1?o.rotationY:0.0f;
-            drawText(valueX,yy,std::to_string(v),1.12f,.94f,.95f,.96f);
-            drawText(left+panelW-25,yy,"L",.95f,.62f,.64f,.66f);
+    } else if(appMode==AppMode::Edit) {
+        drawText(tx,transformTop+56,"MESH SELECTION",1.12f,.96f,.76f,.28f);
+        const auto topo=selected>=0&&selected<int(objects.size())?buildEditTopology(objects[size_t(selected)]):EditTopology{};
+        drawText(tx,transformTop+88,"VERTICES: "+std::to_string(topo.vertices.size()),1.05f,.84f,.86f,.88f);
+        drawText(tx,transformTop+118,"EDGES: "+std::to_string(topo.edges.size()),1.05f,.84f,.86f,.88f);
+        drawText(tx,transformTop+148,"FACES: "+std::to_string(topo.faces.size()),1.05f,.84f,.86f,.88f);
+        drawText(tx,transformTop+195,"SELECTION MODE",1.08f,.96f,.76f,.28f);
+        drawText(tx,transformTop+224,editSelectionMode==EditSelectionMode::Vertex?"VERTEX":
+            editSelectionMode==EditSelectionMode::Edge?"EDGE":"FACE",1.18f,.90f,.91f,.93f);
+        drawText(tx,transformTop+274,"EXTRUDE  INSET  BEVEL  LOOP CUT",.86f,.70f,.72f,.74f);
+    } else if(appMode==AppMode::Sculpt) {
+        drawText(tx,transformTop+56,"BRUSH SETTINGS",1.12f,.96f,.76f,.28f);
+        const char* rows[5]={"RADIUS","STRENGTH","FALLOFF","NORMAL RADIUS","AUTO SMOOTH"};
+        for(int i=0;i<5;++i) {
+            float yy=transformTop+82+float(i)*39;
+            drawText(tx,yy,rows[i],.96f,.79f,.81f,.83f);
+            rect(tx+125,yy-5,165,22,.070f,.073f,.077f);
+            drawText(tx+139,yy+1,i==0?"105 PX":i==1?"0.500":i==2?"SMOOTH":i==3?"0.500":"0.000",.95f,.92f,.93f,.94f);
         }
-        drawText(tx,transformTop+260,"SCALE:",1.12f,.78f,.80f,.82f);
-        for(int i=0;i<3;++i) {
-            float yy=transformTop+281+float(i)*25;
-            rect(tx+24,yy-4,220,23,.070f,.073f,.077f);
-            drawText(tx+35,yy,std::string(1,"XYZ"[i]),1.12f,.84f,.85f,.87f);
-            drawText(valueX,yy,std::to_string(o.scale),1.12f,.94f,.95f,.96f);
-            drawText(left+panelW-25,yy,"L",.95f,.62f,.64f,.66f);
+        drawText(tx,transformTop+286,"SYMMETRY:  X  Y  Z",.96f,.94f,.75f,.28f);
+    } else if(appMode==AppMode::WeightPaint) {
+        drawText(tx,transformTop+56,"WEIGHT PAINT",1.12f,.96f,.76f,.28f);
+        const char* rows[5]={"BRUSH RADIUS","STRENGTH","WEIGHT","BLEND MODE","VERTEX GROUP"};
+        for(int i=0;i<5;++i) {
+            float yy=transformTop+82+float(i)*39;
+            drawText(tx,yy,rows[i],.94f,.79f,.81f,.83f);
+            rect(tx+125,yy-5,165,22,.070f,.073f,.077f);
+            drawText(tx+139,yy+1,i==0?"50 PX":i==1?"1.000":i==2?"1.000":i==3?"MIX":"NO GROUP",.90f,.92f,.93f,.94f);
         }
+        drawText(tx,transformTop+286,"WEIGHT TOOLS  |  NORMALIZE",.88f,.94f,.75f,.28f);
+    } else if(appMode==AppMode::TexturePaint) {
+        drawText(tx,transformTop+56,"TEXTURE PAINT",1.12f,.96f,.76f,.28f);
+        const char* rows[5]={"BRUSH RADIUS","STRENGTH","COLOR","BLEND MODE","ACTIVE IMAGE"};
+        for(int i=0;i<5;++i) {
+            float yy=transformTop+82+float(i)*39;
+            drawText(tx,yy,rows[i],.94f,.79f,.81f,.83f);
+            rect(tx+125,yy-5,165,22,.070f,.073f,.077f);
+            drawText(tx+139,yy+1,i==0?"64 PX":i==1?"1.000":i==2?"COLOR":i==3?"MIX":"NONE",.90f,.92f,.93f,.94f);
+        }
+        drawText(tx,transformTop+286,"TEXTURE SLOTS  |  UV MAP",.90f,.94f,.75f,.28f);
+    } else {
+        drawText(tx,transformTop+56,"VERTEX PAINT",1.12f,.96f,.76f,.28f);
+        const char* rows[5]={"BRUSH RADIUS","STRENGTH","COLOR","BLEND MODE","COLOR ATTRIBUTE"};
+        for(int i=0;i<5;++i) {
+            float yy=transformTop+82+float(i)*39;
+            drawText(tx,yy,rows[i],.94f,.79f,.81f,.83f);
+            rect(tx+125,yy-5,165,22,.070f,.073f,.077f);
+            drawText(tx+139,yy+1,i==0?"64 PX":i==1?"1.000":i==2?"COLOR":i==3?"MIX":"NONE",.90f,.92f,.93f,.94f);
+        }
+        drawText(tx,transformTop+286,"COLOR ATTRIBUTES  |  MASK",.90f,.94f,.75f,.28f);
     }
     // Properties replaces the modifier-only panel; categories live in one tabbed area.
     rect(left,propTop,panelW,propH,.047f,.049f,.052f);
@@ -1518,7 +1591,18 @@ void drawOutliner(int width,int height) {
     const int tabIcons[6]={5,1,2,8,9,4};
     for(int i=0;i<6;++i)drawUiIcon(left+22,propTop+59+float(i)*31,tabIcons[i],i==0);
     if(!modifierPropertiesExpanded) {
-        const char* categories[4]={"MODIFIERS","MATERIAL","TEXTURE","WORLD"};
+        const char* categories[4]={
+            appMode==AppMode::Sculpt?"BRUSH LIBRARY":appMode==AppMode::WeightPaint?"VERTEX GROUPS":
+            appMode==AppMode::TexturePaint?"IMAGE SLOTS":appMode==AppMode::VertexPaint?"COLOR ATTRIBUTES":
+            appMode==AppMode::Edit?"MESH DATA":"MODIFIERS",
+            appMode==AppMode::Sculpt?"BRUSH TEXTURE":appMode==AppMode::WeightPaint?"WEIGHT TOOLS":
+            appMode==AppMode::TexturePaint?"UV MAPS":appMode==AppMode::VertexPaint?"COLOR LAYERS":
+            appMode==AppMode::Edit?"SELECTION":"MATERIAL",
+            appMode==AppMode::Sculpt?"STROKE":appMode==AppMode::WeightPaint?"WEIGHT PAINT":
+            appMode==AppMode::TexturePaint?"TEXTURE":appMode==AppMode::VertexPaint?"PALETTE":"TEXTURE",
+            appMode==AppMode::Sculpt?"FALLOFF":appMode==AppMode::WeightPaint?"MIRROR":
+            appMode==AppMode::TexturePaint?"STENCIL":appMode==AppMode::VertexPaint?"BLEND MODE":"WORLD"
+        };
         for(int i=0;i<4;++i) {
             float rowY=propTop+44.0f+float(i)*23.0f;
             drawText(left+57,rowY+7,">",1.12f,.70f,.72f,.74f);
@@ -1527,7 +1611,11 @@ void drawOutliner(int width,int height) {
             drawUiIcon(left+panelW-22,rowY+7,3,false);
         }
     } else {
-        drawText(left+57,propTop+52,"<  MODIFIERS",1.10f,.96f,.74f,.24f);
+        drawText(left+57,propTop+52,appMode==AppMode::Sculpt?"<  BRUSH LIBRARY":
+            appMode==AppMode::WeightPaint?"<  VERTEX GROUPS":
+            appMode==AppMode::TexturePaint?"<  IMAGE SLOTS":
+            appMode==AppMode::VertexPaint?"<  COLOR ATTRIBUTES":
+            appMode==AppMode::Edit?"<  MESH DATA":"<  MODIFIERS",1.10f,.96f,.74f,.24f);
         if(selected>=0&&selected<int(objects.size())) {
             const auto& o=objects[size_t(selected)];
             const float listTop=propTop+72.0f;
