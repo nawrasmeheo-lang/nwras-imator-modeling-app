@@ -33,6 +33,8 @@ bool editMode=false;
 enum class EditSelectionMode { Vertex, Edge, Face };
 EditSelectionMode editSelectionMode=EditSelectionMode::Vertex;
 int editSelection=-1;
+bool loopCutModal=false;
+int loopCutCount=1;
 int transformAxis=0;
 double transformStartX=0,transformStartY=0;
 Vec3 transformStartPosition{0,0,0};
@@ -540,17 +542,21 @@ std::vector<size_t> edgeFaces(const EditTopology& topo,int a,int b) {
     }
     return found;
 }
-bool loopCutSelectedEdge(MeshObject& obj,int& selection) {
+bool loopCutSelectedEdge(MeshObject& obj,int& selection,int cuts=1) {
     EditTopology topo=buildEditTopology(obj);
     if(selection<0||selection>=int(topo.edges.size()))return false;
+    cuts=std::clamp(cuts,1,32);
     const EditEdge initial=topo.edges[size_t(selection)];
     if(edgeFaces(topo,initial.a,initial.b).size()!=2)return false;
+
     std::vector<std::pair<int,int>> cutEdges,processedEdges;
     std::vector<bool> faceMarked(topo.faces.size(),false);
     std::vector<int> queueA{initial.a},queueB{initial.b};
     for(size_t q=0;q<queueA.size();++q) {
-        int ea=queueA[q],eb=queueB[q];
-        auto sameEdge=[&](const auto& e){return (e.first==ea&&e.second==eb)||(e.first==eb&&e.second==ea);};
+        const int ea=queueA[q],eb=queueB[q];
+        auto sameEdge=[&](const auto& e) {
+            return (e.first==ea&&e.second==eb)||(e.first==eb&&e.second==ea);
+        };
         if(std::any_of(processedEdges.begin(),processedEdges.end(),sameEdge))continue;
         processedEdges.push_back({ea,eb});
         if(!std::any_of(cutEdges.begin(),cutEdges.end(),sameEdge))cutEdges.push_back({ea,eb});
@@ -559,56 +565,97 @@ bool loopCutSelectedEdge(MeshObject& obj,int& selection) {
         for(size_t fi:adjacent) {
             const auto& v=topo.faces[fi].vertices;
             if(v.size()!=4)return false;
-            size_t edgeIndex=0;while(edgeIndex<v.size()&&!((v[edgeIndex]==ea&&v[(edgeIndex+1)%4]==eb)||(v[edgeIndex]==eb&&v[(edgeIndex+1)%4]==ea)))++edgeIndex;
+            size_t edgeIndex=0;
+            while(edgeIndex<4&&!((v[edgeIndex]==ea&&v[(edgeIndex+1)%4]==eb)||
+                                  (v[edgeIndex]==eb&&v[(edgeIndex+1)%4]==ea)))++edgeIndex;
             if(edgeIndex==4)return false;
-            int oa=v[(edgeIndex+2)%4],ob=v[(edgeIndex+3)%4];
+            const int oa=v[(edgeIndex+2)%4],ob=v[(edgeIndex+3)%4];
             faceMarked[fi]=true;
-            bool alreadyCut=false;
-            for(const auto& ce:cutEdges)if((ce.first==oa&&ce.second==ob)||(ce.first==ob&&ce.second==oa))alreadyCut=true;
-            if(!alreadyCut)cutEdges.push_back({oa,ob});
+            auto sameOpposite=[&](const auto& e) {
+                return (e.first==oa&&e.second==ob)||(e.first==ob&&e.second==oa);
+            };
+            if(!std::any_of(cutEdges.begin(),cutEdges.end(),sameOpposite))
+                cutEdges.push_back({oa,ob});
             if(edgeFaces(topo,oa,ob).size()==2) {
                 bool queued=false;
-                for(size_t k=0;k<queueA.size();++k)if((queueA[k]==oa&&queueB[k]==ob)||(queueA[k]==ob&&queueB[k]==oa))queued=true;
+                for(size_t k=0;k<queueA.size();++k)
+                    if((queueA[k]==oa&&queueB[k]==ob)||(queueA[k]==ob&&queueB[k]==oa))queued=true;
                 if(!queued){queueA.push_back(oa);queueB.push_back(ob);}
             }
         }
     }
-    EditTopology result;result.vertices=topo.vertices;
-    std::vector<int> midpoint(topo.edges.size(),-1);
-    for(const auto& e:cutEdges) {
-        const Vec3& p=topo.vertices[size_t(e.first)];const Vec3& q=topo.vertices[size_t(e.second)];
-        int index=int(result.vertices.size());result.vertices.push_back({(p.x+q.x)*.5f,(p.y+q.y)*.5f,(p.z+q.z)*.5f});
-        int ei=findEdge(topo,e.first,e.second);if(ei<0)return false;midpoint[size_t(ei)]=index;
+
+    EditTopology result;
+    result.vertices=topo.vertices;
+    std::vector<std::vector<int>> edgePoints(topo.edges.size());
+    for(const auto& edge:cutEdges) {
+        const int ei=findEdge(topo,edge.first,edge.second);
+        if(ei<0)return false;
+        const EditEdge& canonical=topo.edges[size_t(ei)];
+        const Vec3& p=topo.vertices[size_t(canonical.a)];
+        const Vec3& q=topo.vertices[size_t(canonical.b)];
+        for(int k=1;k<=cuts;++k) {
+            const float t=float(k)/float(cuts+1);
+            edgePoints[size_t(ei)].push_back(int(result.vertices.size()));
+            result.vertices.push_back({
+                p.x+(q.x-p.x)*t,
+                p.y+(q.y-p.y)*t,
+                p.z+(q.z-p.z)*t
+            });
+        }
     }
+
+    auto pointsAlong=[&](int from,int to)->std::vector<int> {
+        const int ei=findEdge(topo,from,to);
+        if(ei<0||edgePoints[size_t(ei)].size()!=size_t(cuts))return {};
+        std::vector<int> points=edgePoints[size_t(ei)];
+        if(topo.edges[size_t(ei)].a!=from)std::reverse(points.begin(),points.end());
+        return points;
+    };
+
     for(size_t fi=0;fi<topo.faces.size();++fi) {
         const auto& v=topo.faces[fi].vertices;
-        if(!faceMarked[fi]){result.faces.push_back(topo.faces[fi]);continue;}
-        std::vector<int> mids;
-        for(size_t i=0;i<v.size();++i) {
-            int ei=findEdge(topo,v[i],v[(i+1)%v.size()]);
-            if(ei>=0&&midpoint[size_t(ei)]>=0)mids.push_back(midpoint[size_t(ei)]);
+        if(!faceMarked[fi]) {
+            result.faces.push_back(topo.faces[fi]);
+            continue;
         }
-        if(mids.size()!=2)return false;
-        std::vector<int> expanded;
-        for(size_t i=0;i<v.size();++i) {
-            expanded.push_back(v[i]);int ei=findEdge(topo,v[i],v[(i+1)%v.size()]);
-            if(ei>=0&&midpoint[size_t(ei)]>=0)expanded.push_back(midpoint[size_t(ei)]);
+        if(v.size()!=4)return false;
+        int edgeIndex=-1;
+        for(int i=0;i<4;++i) {
+            const int ei=findEdge(topo,v[size_t(i)],v[size_t((i+1)%4)]);
+            if(ei>=0&&!edgePoints[size_t(ei)].empty()){edgeIndex=i;break;}
         }
-        auto itA=std::find(expanded.begin(),expanded.end(),mids[0]);
-        auto itB=std::find(expanded.begin(),expanded.end(),mids[1]);
-        if(itA==expanded.end()||itB==expanded.end())return false;
-        size_t ia=size_t(itA-expanded.begin()),ib=size_t(itB-expanded.begin());
-        auto path=[&](size_t from,size_t to) {
-            std::vector<int> poly;size_t i=from;
-            for(;;){poly.push_back(expanded[i]);if(i==to)break;i=(i+1)%expanded.size();}
-            return poly;
-        };
-        auto p1=path(ia,ib),p2=path(ib,ia);
-        if(p1.size()<3||p2.size()<3)return false;
-        result.faces.push_back({p1});result.faces.push_back({p2});
+        if(edgeIndex<0)return false;
+
+        const int next=(edgeIndex+1)%4;
+        const int opposite=(edgeIndex+2)%4;
+        const int previous=(edgeIndex+3)%4;
+        std::vector<int> alongA=pointsAlong(v[size_t(edgeIndex)],v[size_t(next)]);
+        // Reverse the opposite face edge so both rows have matching directions.
+        std::vector<int> alongB=pointsAlong(v[size_t(previous)],v[size_t(opposite)]);
+        if(alongA.size()!=size_t(cuts)||alongB.size()!=size_t(cuts))return false;
+
+        std::vector<int> rowA{v[size_t(edgeIndex)]};
+        std::vector<int> rowB{v[size_t(previous)]};
+        rowA.insert(rowA.end(),alongA.begin(),alongA.end());
+        rowB.insert(rowB.end(),alongB.begin(),alongB.end());
+        rowA.push_back(v[size_t(next)]);
+        rowB.push_back(v[size_t(opposite)]);
+
+        for(int k=0;k<=cuts;++k) {
+            result.faces.push_back({{
+                rowA[size_t(k)],
+                rowA[size_t(k+1)],
+                rowB[size_t(k+1)],
+                rowB[size_t(k)]
+            }});
+        }
     }
+
     if(!validateTopology(result))return false;
-    rebuildMeshFromTopology(obj,result);selection=-1;return true;
+    rebuildMeshFromTopology(obj,result);
+    selection=-1;
+    return true;
 }
 bool bevelSelectedEdge(MeshObject& obj,int& selection) {
     EditTopology topo=buildEditTopology(obj);
@@ -879,6 +926,12 @@ void drawViewportHeader(int width,int height) {
         }
     } else drawText(viewportX+14,91,"OBJECT MODE",1.4f,.75f,.76f,.75f);
     drawText(viewportX+14,121,"USER PERSPECTIVE",1.25f,.80f,.81f,.82f);
+    if(loopCutModal) {
+        rect(viewportX+220,82,196,30,.12f,.095f,.035f);
+        drawText(viewportX+231,91,"LOOP CUTS",1.35f,.98f,.78f,.28f);
+        drawText(viewportX+354,91,std::to_string(loopCutCount),1.55f,1.0f,.90f,.48f);
+        drawText(viewportX+220,117,"SCROLL  ENTER  ESC",1.05f,.82f,.82f,.80f);
+    }
     glEnable(GL_DEPTH_TEST);glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
 }
 void drawToolShelf(int width,int height) {
@@ -1015,10 +1068,33 @@ void cursorMove(GLFWwindow* w,double x,double y) {
     if(!dragging)return;
     yaw+=float(x-lastX)*.45f;pitch=std::clamp(pitch+float(y-lastY)*.35f,-85.0f,85.0f);lastX=x;lastY=y;
 }
-void scroll(GLFWwindow*,double,double y){distance=std::clamp(distance-float(y)*.7f,3.0f,35.0f);}
+void scroll(GLFWwindow*,double,double y){if(loopCutModal){if(y>0)loopCutCount=std::min(loopCutCount+int(std::ceil(y)),32);else if(y<0)loopCutCount=std::max(loopCutCount-int(std::ceil(-y)),1);return;}distance=std::clamp(distance-float(y)*.7f,3.0f,35.0f);}
 void key(GLFWwindow* w,int k,int,int action,int mods) {
     if(action!=GLFW_PRESS&&action!=GLFW_REPEAT)return;
-    if(k==GLFW_KEY_ESCAPE)glfwSetWindowShouldClose(w,GLFW_TRUE);
+    if(k==GLFW_KEY_ESCAPE) {
+        if(loopCutModal){loopCutModal=false;loopCutCount=1;}
+        else glfwSetWindowShouldClose(w,GLFW_TRUE);
+        return;
+    }
+    if(loopCutModal) {
+        if(k==GLFW_KEY_ENTER||k==GLFW_KEY_KP_ENTER) {
+            if(selected>=0&&selected<int(objects.size())&&
+               loopCutSelectedEdge(objects[size_t(selected)],editSelection,loopCutCount))
+                std::cout<<"Loop Cut: "<<loopCutCount<<" cuts applied.\n";
+            else
+                std::cout<<"Loop Cut could not be applied to this edge flow.\n";
+            loopCutModal=false;
+            loopCutCount=1;
+        }
+        return;
+    }
+    if(k==GLFW_KEY_R&&(mods&GLFW_MOD_CONTROL)&&editMode&&
+       selected>=0&&selected<int(objects.size())&&
+       editSelectionMode==EditSelectionMode::Edge&&editSelection>=0) {
+        loopCutModal=true;
+        loopCutCount=1;
+        return;
+    }
     if(k==GLFW_KEY_HOME){yaw=-35;pitch=28;distance=9;}
     if(k==GLFW_KEY_TAB && !(mods&GLFW_MOD_SHIFT)){editMode=!editMode;editSelection=-1;transformDragging=false;updateTitle(w);}
     if(k==GLFW_KEY_V && editMode){editSelectionMode=EditSelectionMode::Vertex;editSelection=-1;}
@@ -1037,9 +1113,6 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
     }
     if(k==GLFW_KEY_U && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Face) {
         if(subdivideSelectedFace(objects[size_t(selected)],editSelection))std::cout<<"Subdivided selected face.\\n";
-    }
-    if(k==GLFW_KEY_L && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Edge) {
-        if(loopCutSelectedEdge(objects[size_t(selected)],editSelection))std::cout<<"Split selected edge.\\n";
     }
     if(k==GLFW_KEY_B && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Edge) {
         if(bevelSelectedEdge(objects[size_t(selected)],editSelection))std::cout<<"Beveled selected edge.\\n";
