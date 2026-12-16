@@ -84,11 +84,8 @@ void updateTitle(GLFWwindow* w) {
     glfwSetWindowTitle(w,t.c_str());
 }
 void printObjects() {
-    std::cout<<"
-Scene Objects ("<<objects.size()<<"):
-";
-    for(size_t i=0;i<objects.size();++i)std::cout<<(int(i)==selected?" > ":"   ")<<i+1<<". "<<objects[i].name<<"
-";
+    std::cout<<"\nScene Objects ("<<objects.size()<<"):\n";
+    for(size_t i=0;i<objects.size();++i)std::cout<<(int(i)==selected?" > ":"   ")<<i+1<<". "<<objects[i].name<<"\n";
 }
 void addObject(GLFWwindow* w,MeshObject m) {
     m.position.x=float((int(objects.size())%3)-1)*2.8f;
@@ -219,6 +216,37 @@ void drawEditOverlay(int width,int height) {
     drawText(22,43,mode,1.35f,.65f,.85f,1.0f);
     glEnable(GL_DEPTH_TEST);glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
 }
+
+void drawEditModeButtons(int width,int height) {
+    if(!editMode) return;
+    const float x=12.0f, w=118.0f, h=32.0f, gap=7.0f;
+    const float y0=float(height)-3.0f*h-2.0f*gap-16.0f;
+    const char* labels[3]={"VERTEX","EDGE","FACE"};
+    for(int i=0;i<3;++i) {
+        const bool active=(i==0&&editSelectionMode==EditSelectionMode::Vertex)||
+                          (i==1&&editSelectionMode==EditSelectionMode::Edge)||
+                          (i==2&&editSelectionMode==EditSelectionMode::Face);
+        const float y=y0+float(i)*(h+gap);
+        rect(x,y,w,h,active?.20f:.10f,active?.36f:.13f,active?.52f:.17f);
+        rect(x,y,w,2.0f,active?.95f:.28f,active?.72f:.32f,active?.28f:.40f);
+        drawText(x+13.0f,y+11.0f,labels[i],1.65f,
+                 active?1.0f:.72f,active?1.0f:.78f,active?.72f:.86f);
+    }
+}
+bool selectEditModeAt(double x,double y,int height) {
+    if(!editMode || x<12.0 || x>130.0) return false;
+    const double h=32.0,gap=7.0;
+    const double y0=double(height)-3.0*h-2.0*gap-16.0;
+    const int index=int((y-y0)/(h+gap));
+    if(index<0||index>2) return false;
+    const double top=y0+index*(h+gap);
+    if(y<top||y>top+h) return false;
+    editSelectionMode=index==0?EditSelectionMode::Vertex:
+                      index==1?EditSelectionMode::Edge:EditSelectionMode::Face;
+    editSelection=-1;
+    return true;
+}
+
 void drawOutliner(int width,int height) {
     const float panelW=214.0f, left=float(width)-panelW;
     glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,width,height,0,-1,1);
@@ -275,7 +303,7 @@ void mouseButton(GLFWwindow* w,int button,int action,int) {
         dragging=false;transformDragging=false;double x,y;glfwGetCursorPos(w,&x,&y);
         if(std::abs(x-pressX)<5&&std::abs(y-pressY)<5) {
             int width,height;glfwGetFramebufferSize(w,&width,&height);
-            selectAt(x,y,width,height);updateTitle(w);
+            if(editMode) selectEditModeAt(x,y,height); else selectAt(x,y,width,height);updateTitle(w);
         }
     }
 }
@@ -308,42 +336,6 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
     if(k==GLFW_KEY_G)activeTool=TransformTool::Move;
     if(k==GLFW_KEY_R)activeTool=TransformTool::Rotate;
     if(k==GLFW_KEY_S)activeTool=TransformTool::Scale;
-    if(k==GLFW_KEY_M&&!objects.empty()){objects[size_t(selected)].mirrorX=!objects[size_t(selected)].mirrorX;updateTitle(w);std::cout<<(objects[size_t(selected)].mirrorX?"Mirror X enabled: ":"Mirror X disabled: ")<<objects[size_t(selected)].name<<"\
-";}
-    if(k==GLFW_KEY_1)addObject(w,makeCube());
-    if(k==GLFW_KEY_2)addObject(w,makeSphere());
-    if(k==GLFW_KEY_3)addObject(w,makeCylinder());
-    if(k==GLFW_KEY_4)addObject(w,makePlane());
-    if(k==GLFW_KEY_TAB && (mods&GLFW_MOD_SHIFT) && !objects.empty() && !editMode){selected=(selected+int(objects.size())-1)%int(objects.size());updateTitle(w);printObjects();}
-    if((k==GLFW_KEY_DELETE||k==GLFW_KEY_BACKSPACE)&&!objects.empty()) {
-        objects.erase(objects.begin()+selected);selected=objects.empty()?-1:std::min(selected,int(objects.size())-1);updateTitle(w);printObjects();
-    }
-    if(k==GLFW_KEY_D&&(mods&GLFW_MOD_CONTROL)&&!objects.empty()) {
-        MeshObject copy=objects[size_t(selected)];copy.name+=" Copy";copy.position.x+=1;copy.position.z+=1;
-        objects.push_back(std::move(copy));selected=int(objects.size())-1;updateTitle(w);printObjects();
-    }
-}
-}
-
-int main() {
-    if(!glfwInit()){std::cerr<<"Could not initialize GLFW. Check your graphics drivers.
-";return 1;}
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR,2);glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR,1);glfwWindowHint(GLFW_DEPTH_BITS,24);
-    GLFWwindow* window=glfwCreateWindow(1100,720,"Nwras Imator | Modeling Viewport",nullptr,nullptr);
-    if(!window){std::cerr<<"Could not create an OpenGL window. OpenGL 2.1 or newer is required.
-";glfwTerminate();return 1;}
-    glfwMakeContextCurrent(window);glfwSwapInterval(1);
-    glfwSetFramebufferSizeCallback(window,framebufferSize);glfwSetMouseButtonCallback(window,mouseButton);
-    glfwSetCursorPosCallback(window,cursorMove);glfwSetScrollCallback(window,scroll);glfwSetKeyCallback(window,key);
-    glEnable(GL_DEPTH_TEST);glDisable(GL_CULL_FACE);addObject(window,makeCube());
-    while(!glfwWindowShouldClose(window)) {
-        int width=1,height=1;glfwGetFramebufferSize(window,&width,&height);
-        glViewport(0,0,width,height);glClearColor(.055f,.065f,.085f,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
-        glMatrixMode(GL_PROJECTION);glLoadIdentity();perspective(45,float(width)/float(std::max(height,1)),.1f,100);
-        glMatrixMode(GL_MODELVIEW);glLoadIdentity();glTranslatef(0,-.25f,-distance);glRotatef(pitch,1,0,0);glRotatef(yaw,0,1,0);
-        drawGrid();for(size_t i=0;i<objects.size();++i)drawObject(objects[i],int(i)==selected);
-        drawOutliner(width,height);drawTransformGizmo(width,height);drawEditOverlay(width,height);
-        glfwSwapBuffers(window);glfwPollEvents();
-    }
-    glfwDestroyWindow(window);glfwTerminate();return 0;
-}
+    if(k==GLFW_KEY_M&&!objects.empty()){objects[size_t(selected)].mirrorX=!objects[size_t(selected)].mirrorX;updateTitle(w);std::cout<<(objects[size_t(selected)].mirrorX?"Mirror X enabled: ":"Mirror X disabled: ")<<objects[size_t(selected)].name<<"\\n";}\n    if(k==GLFW_KEY_1)addObject(w,makeCube());\n    if(k==GLFW_KEY_2)addObject(w,makeSphere());\n    if(k==GLFW_KEY_3)addObject(w,makeCylinder());\n    if(k==GLFW_KEY_4)addObject(w,makePlane());\n    if(k==GLFW_KEY_TAB && (mods&GLFW_MOD_SHIFT) && !objects.empty() && !editMode){selected=(selected+int(objects.size())-1)%int(objects.size());updateTitle(w);printObjects();}\n    if((k==GLFW_KEY_DELETE||k==GLFW_KEY_BACKSPACE)&&!objects.empty()) {\n        objects.erase(objects.begin()+selected);selected=objects.empty()?-1:std::min(selected,int(objects.size())-1);updateTitle(w);printObjects();\n    }\n    if(k==GLFW_KEY_D&&(mods&GLFW_MOD_CONTROL)&&!objects.empty()) {\n        MeshObject copy=objects[size_t(selected)];copy.name+=" Copy";copy.position.x+=1;copy.position.z+=1;\n        objects.push_back(std::move(copy));selected=int(objects.size())-1;updateTitle(w);printObjects();\n    }\n}\n}\n\nint main() {\n    if(!glfwInit()){std::cerr<<"Could not initialize GLFW. Check your graphics drivers.
+";return 1;}\n    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR,2);glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR,1);glfwWindowHint(GLFW_DEPTH_BITS,24);\n    GLFWwindow* window=glfwCreateWindow(1100,720,"Nwras Imator | Modeling Viewport",nullptr,nullptr);\n    if(!window){std::cerr<<"Could not create an OpenGL window. OpenGL 2.1 or newer is required.
+";glfwTerminate();return 1;}\n    glfwMakeContextCurrent(window);glfwSwapInterval(1);\n    glfwSetFramebufferSizeCallback(window,framebufferSize);glfwSetMouseButtonCallback(window,mouseButton);\n    glfwSetCursorPosCallback(window,cursorMove);glfwSetScrollCallback(window,scroll);glfwSetKeyCallback(window,key);\n    glEnable(GL_DEPTH_TEST);glDisable(GL_CULL_FACE);addObject(window,makeCube());\n    while(!glfwWindowShouldClose(window)) {\n        int width=1,height=1;glfwGetFramebufferSize(window,&width,&height);\n        glViewport(0,0,width,height);glClearColor(.055f,.065f,.085f,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);\n        glMatrixMode(GL_PROJECTION);glLoadIdentity();perspective(45,float(width)/float(std::max(height,1)),.1f,100);\n        glMatrixMode(GL_MODELVIEW);glLoadIdentity();glTranslatef(0,-.25f,-distance);glRotatef(pitch,1,0,0);glRotatef(yaw,0,1,0);\n        drawGrid();for(size_t i=0;i<objects.size();++i)drawObject(objects[i],int(i)==selected);\n        drawOutliner(width,height);drawTransformGizmo(width,height);drawEditOverlay(width,height);drawEditModeButtons(width,height);\n        glfwSwapBuffers(window);glfwPollEvents();\n    }\n    glfwDestroyWindow(window);glfwTerminate();return 0;\n}\n
