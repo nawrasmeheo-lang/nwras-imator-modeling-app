@@ -14,14 +14,25 @@ struct Vec3 { float x,y,z; };
 struct EditEdge { int a,b; };
 struct EditFace { std::vector<int> vertices; };
 struct EditTopology { std::vector<Vec3> vertices; std::vector<EditEdge> edges; std::vector<EditFace> faces; };
+enum class ModifierType { Subdivision, Solidify };
+struct MeshModifier {
+    ModifierType type=ModifierType::Subdivision;
+    bool enabled=true;
+    int levels=1;
+    float thickness=0.1f;
+};
 struct MeshObject {
     std::string name;
     std::vector<Vec3> triangles; // Derived render cache; never the authoritative topology.
     mutable EditTopology topology;
     mutable bool topologyInitialized=false;
+    std::vector<MeshModifier> modifiers;
+    mutable std::vector<Vec3> evaluatedTriangles;
+    mutable bool evaluationDirty=true;
     Vec3 position{0,1,0}; float rotationY=0.0f; float scale=1.0f; bool mirrorX=false;
 };
 void projectEditPoint(const MeshObject& obj,const Vec3& p,float& x,float& y,int w,int h);
+const std::vector<Vec3>& evaluatedMeshTriangles(const MeshObject& obj);
 std::vector<MeshObject> objects;
 int selected=0;
 float yaw=-35.0f,pitch=28.0f,distance=9.0f;
@@ -166,11 +177,12 @@ void drawObject(const MeshObject& m,bool active) {
     auto drawHalf=[&](float mirror) {
         glPushMatrix();if(mirror<0)glScalef(-1,1,1);
         glColor3f(active?1.0f:.30f,active?.66f:.53f,active?.20f:.82f);
-        glBegin(GL_TRIANGLES);for(const Vec3& v:m.triangles)glVertex3f(v.x,v.y,v.z);glEnd();
+        const auto& renderTriangles=evaluatedMeshTriangles(m);
+        glBegin(GL_TRIANGLES);for(const Vec3& v:renderTriangles)glVertex3f(v.x,v.y,v.z);glEnd();
         if(active) {
             glDisable(GL_DEPTH_TEST);glColor3f(1,.78f,.28f);glLineWidth(1.5f);glBegin(GL_LINES);
-            for(size_t i=0;i+2<m.triangles.size();i+=3) {
-                Vec3 a=m.triangles[i],b=m.triangles[i+1],c=m.triangles[i+2];
+            for(size_t i=0;i+2<renderTriangles.size();i+=3) {
+                Vec3 a=renderTriangles[i],b=renderTriangles[i+1],c=renderTriangles[i+2];
                 glVertex3f(a.x,a.y,a.z);glVertex3f(b.x,b.y,b.z);
                 glVertex3f(b.x,b.y,b.z);glVertex3f(c.x,c.y,c.z);
                 glVertex3f(c.x,c.y,c.z);glVertex3f(a.x,a.y,a.z);
@@ -381,6 +393,7 @@ void rebuildMeshFromTopology(MeshObject& obj,const EditTopology& topo) {
     obj.topology=topo;
     rebuildTopologyEdges(obj.topology);
     obj.topologyInitialized=true;
+    obj.evaluationDirty=true;
     obj.triangles.clear();
     for(const auto& face:topo.faces) {
         if(face.vertices.size()<3)continue;
@@ -571,6 +584,156 @@ std::vector<size_t> edgeFaces(const EditTopology& topo,int a,int b) {
         }
     }
     return found;
+}
+
+EditTopology subdivideTopologyOnce(const EditTopology& source) {
+    if(source.faces.empty())return source;
+    EditTopology out;
+    const size_t vertexCount=source.vertices.size(),faceCount=source.faces.size();
+    std::vector<Vec3> facePoints(faceCount,{0,0,0});
+    std::vector<std::vector<int>> vertexFaces(vertexCount),vertexEdges(vertexCount);
+    std::vector<std::pair<int,int>> edges;
+    std::vector<std::vector<int>> edgeFacesList;
+    auto key=[](int a,int b){if(a>b)std::swap(a,b);return std::pair<int,int>{a,b};};
+    auto edgeIndex=[&](int a,int b) {
+        const auto k=key(a,b);
+        for(size_t i=0;i<edges.size();++i)if(edges[i]==k)return int(i);
+        edges.push_back(k);edgeFacesList.push_back({});
+        return int(edges.size())-1;
+    };
+    for(size_t fi=0;fi<faceCount;++fi) {
+        const auto& face=source.faces[fi].vertices;
+        if(face.size()<3)return source;
+        for(int v:face) {
+            if(v<0||v>=int(vertexCount))return source;
+            facePoints[fi].x+=source.vertices[size_t(v)].x;
+            facePoints[fi].y+=source.vertices[size_t(v)].y;
+            facePoints[fi].z+=source.vertices[size_t(v)].z;
+            vertexFaces[size_t(v)].push_back(int(fi));
+        }
+        const float inv=1.0f/float(face.size());
+        facePoints[fi].x*=inv;facePoints[fi].y*=inv;facePoints[fi].z*=inv;
+        for(size_t i=0;i<face.size();++i) {
+            int a=face[i],b=face[(i+1)%face.size()];
+            int ei=edgeIndex(a,b);
+            edgeFacesList[size_t(ei)].push_back(int(fi));
+        }
+    }
+    std::vector<Vec3> edgePoints(edges.size());
+    for(size_t ei=0;ei<edges.size();++ei) {
+        const auto [a,b]=edges[ei];
+        const Vec3& p=source.vertices[size_t(a)];const Vec3& q=source.vertices[size_t(b)];
+        Vec3 value{(p.x+q.x)*.5f,(p.y+q.y)*.5f,(p.z+q.z)*.5f};
+        const auto& adjacent=edgeFacesList[ei];
+        if(adjacent.size()==2) {
+            const Vec3& f0=facePoints[size_t(adjacent[0])];const Vec3& f1=facePoints[size_t(adjacent[1])];
+            value={(p.x+q.x+f0.x+f1.x)*.25f,(p.y+q.y+f0.y+f1.y)*.25f,(p.z+q.z+f0.z+f1.z)*.25f};
+        }
+        edgePoints[ei]=value;
+        vertexEdges[size_t(a)].push_back(int(ei));vertexEdges[size_t(b)].push_back(int(ei));
+    }
+    std::vector<std::vector<int>> boundaryNeighbors(vertexCount);
+    for(size_t ei=0;ei<edges.size();++ei)if(edgeFacesList[ei].size()==1) {
+        boundaryNeighbors[size_t(edges[ei].first)].push_back(edges[ei].second);
+        boundaryNeighbors[size_t(edges[ei].second)].push_back(edges[ei].first);
+    }
+    out.vertices.resize(vertexCount);
+    for(size_t vi=0;vi<vertexCount;++vi) {
+        const Vec3& p=source.vertices[vi];
+        const auto& boundary=boundaryNeighbors[vi];
+        if(boundary.size()==2) {
+            const Vec3& a=source.vertices[size_t(boundary[0])];const Vec3& b=source.vertices[size_t(boundary[1])];
+            out.vertices[vi]={(6*p.x+a.x+b.x)/8.0f,(6*p.y+a.y+b.y)/8.0f,(6*p.z+a.z+b.z)/8.0f};
+            continue;
+        }
+        const size_t n=vertexFaces[vi].size();
+        if(n==0||vertexEdges[vi].empty()){out.vertices[vi]=p;continue;}
+        Vec3 F{0,0,0},R{0,0,0};
+        for(int fi:vertexFaces[vi]) {
+            const Vec3& q=facePoints[size_t(fi)];F.x+=q.x;F.y+=q.y;F.z+=q.z;
+        }
+        for(int ei:vertexEdges[vi]) {
+            const auto [a,b]=edges[size_t(ei)];
+            const Vec3& q=source.vertices[size_t(a)];const Vec3& r=source.vertices[size_t(b)];
+            R.x+=(q.x+r.x)*.5f;R.y+=(q.y+r.y)*.5f;R.z+=(q.z+r.z)*.5f;
+        }
+        const float inv=1.0f/float(n);
+        F.x*=inv;F.y*=inv;F.z*=inv;R.x*=inv;R.y*=inv;R.z*=inv;
+        const float nf=float(n);
+        out.vertices[vi]={(F.x+2*R.x+(nf-3)*p.x)*inv,(F.y+2*R.y+(nf-3)*p.y)*inv,(F.z+2*R.z+(nf-3)*p.z)*inv};
+    }
+    std::vector<int> facePointIndices(faceCount);
+    for(size_t fi=0;fi<faceCount;++fi) {
+        facePointIndices[fi]=int(out.vertices.size());out.vertices.push_back(facePoints[fi]);
+    }
+    std::vector<int> edgePointIndices(edges.size());
+    for(size_t ei=0;ei<edges.size();++ei) {
+        edgePointIndices[ei]=int(out.vertices.size());out.vertices.push_back(edgePoints[ei]);
+    }
+    for(size_t fi=0;fi<faceCount;++fi) {
+        const auto& face=source.faces[fi].vertices;
+        for(size_t i=0;i<face.size();++i) {
+            const int current=face[i],next=face[(i+1)%face.size()],previous=face[(i+face.size()-1)%face.size()];
+            const int eNext=edgeIndex(current,next),ePrev=edgeIndex(previous,current);
+            if(eNext<0||ePrev<0)return source;
+            out.faces.push_back({{current,edgePointIndices[size_t(eNext)],facePointIndices[fi],edgePointIndices[size_t(ePrev)]}});
+        }
+    }
+    if(!validateTopology(out))return source;
+    rebuildTopologyEdges(out);
+    return out;
+}
+EditTopology solidifyTopology(const EditTopology& source,float thickness) {
+    if(source.faces.empty()||std::abs(thickness)<1e-6f)return source;
+    std::vector<Vec3> normals(source.vertices.size(),{0,0,0});
+    for(const auto& face:source.faces) {
+        const Vec3 n=faceNormal(source,face);
+        for(int v:face.vertices){auto& sum=normals[size_t(v)];sum.x+=n.x;sum.y+=n.y;sum.z+=n.z;}
+    }
+    EditTopology out=source;
+    std::vector<int> back(source.vertices.size());
+    for(size_t i=0;i<source.vertices.size();++i) {
+        Vec3 n=normals[i];float len=std::sqrt(n.x*n.x+n.y*n.y+n.z*n.z);
+        if(len>1e-8f){n.x/=len;n.y/=len;n.z/=len;}
+        const Vec3& p=source.vertices[i];
+        back[i]=int(out.vertices.size());
+        out.vertices.push_back({p.x-n.x*thickness,p.y-n.y*thickness,p.z-n.z*thickness});
+    }
+    for(const auto& face:source.faces) {
+        std::vector<int> reversed;reversed.reserve(face.vertices.size());
+        for(auto it=face.vertices.rbegin();it!=face.vertices.rend();++it)reversed.push_back(back[size_t(*it)]);
+        out.faces.push_back({reversed});
+    }
+    for(const auto& edge:source.edges) {
+        if(edgeFaces(source,edge.a,edge.b).size()!=1)continue;
+        out.faces.push_back({{edge.a,edge.b,back[size_t(edge.b)],back[size_t(edge.a)]}});
+    }
+    if(!validateTopology(out))return source;
+    rebuildTopologyEdges(out);
+    return out;
+}
+const std::vector<Vec3>& evaluatedMeshTriangles(const MeshObject& obj) {
+    if(!obj.evaluationDirty)return obj.evaluatedTriangles;
+    EditTopology evaluated=buildEditTopology(obj);
+    for(const auto& modifier:obj.modifiers)if(modifier.enabled) {
+        if(modifier.type==ModifierType::Subdivision) {
+            const int levels=std::clamp(modifier.levels,1,2);
+            for(int i=0;i<levels;++i)evaluated=subdivideTopologyOnce(evaluated);
+        } else if(modifier.type==ModifierType::Solidify) {
+            evaluated=solidifyTopology(evaluated,modifier.thickness);
+        }
+    }
+    obj.evaluatedTriangles.clear();
+    for(const auto& face:evaluated.faces)if(face.vertices.size()>=3) {
+        const Vec3& a=evaluated.vertices[size_t(face.vertices[0])];
+        for(size_t i=1;i+1<face.vertices.size();++i) {
+            obj.evaluatedTriangles.push_back(a);
+            obj.evaluatedTriangles.push_back(evaluated.vertices[size_t(face.vertices[i])]);
+            obj.evaluatedTriangles.push_back(evaluated.vertices[size_t(face.vertices[i+1])]);
+        }
+    }
+    obj.evaluationDirty=false;
+    return obj.evaluatedTriangles;
 }
 bool loopCutSelectedEdge(MeshObject& obj,int& selection,int cuts=1) {
     EditTopology topo=buildEditTopology(obj);
@@ -1133,6 +1296,14 @@ void drawOutliner(int width,int height) {
         drawText(left+14,propTop+159,"Y",1.2f,.91f,.91f,.91f);drawText(left+60,propTop+159,std::to_string(int(o.rotationY)),1.2f,.95f,.95f,.95f);
         drawText(left+14,propTop+189,"SCALE",1.25f,.80f,.81f,.80f);
         drawText(left+14,propTop+209,"XYZ",1.2f,.91f,.91f,.91f);drawText(left+60,propTop+209,std::to_string(int(o.scale*100))+"%",1.2f,.95f,.95f,.95f);
+        drawText(left+14,propTop+242,"MODIFIERS",1.45f,.96f,.70f,.18f);
+        for(size_t mi=0;mi<o.modifiers.size()&&mi<5;++mi) {
+            const auto& mod=o.modifiers[mi];
+            const std::string label=std::string(mod.enabled?"[ON] ":"[OFF] ")+
+                (mod.type==ModifierType::Subdivision?"SUBDIV ":"SOLIDIFY ")+
+                (mod.type==ModifierType::Subdivision?std::to_string(mod.levels):std::to_string(mod.thickness));
+            drawText(left+14,propTop+263+float(mi)*18.0f,label,1.05f,.84f,.84f,.82f);
+        }
     }
     glEnable(GL_DEPTH_TEST);glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
 }
@@ -1238,6 +1409,26 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
        editSelectionMode==EditSelectionMode::Edge&&editSelection>=0) {
         loopCutModal=true;
         loopCutCount=1;
+        return;
+    }
+    if(selected>=0&&selected<int(objects.size())&&(mods&GLFW_MOD_CONTROL)&&
+       (k==GLFW_KEY_1||k==GLFW_KEY_2)) {
+        auto& stack=objects[size_t(selected)].modifiers;
+        const ModifierType type=k==GLFW_KEY_1?ModifierType::Subdivision:ModifierType::Solidify;
+        if(mods&GLFW_MOD_SHIFT) {
+            for(auto it=stack.end();it!=stack.begin();) {
+                --it;if(it->type==type){stack.erase(it);break;}
+            }
+        } else if(mods&GLFW_MOD_ALT) {
+            for(auto it=stack.rbegin();it!=stack.rend();++it)if(it->type==type){it->enabled=!it->enabled;break;}
+        } else if(type==ModifierType::Subdivision) {
+            auto it=std::find_if(stack.rbegin(),stack.rend(),[](const MeshModifier& m){return m.type==ModifierType::Subdivision;});
+            if(it==stack.rend())stack.push_back({ModifierType::Subdivision,true,1,.1f});
+            else it->levels=std::min(it->levels+1,2);
+        } else {
+            stack.push_back({ModifierType::Solidify,true,1,.1f});
+        }
+        objects[size_t(selected)].evaluationDirty=true;
         return;
     }
     if(k==GLFW_KEY_HOME){yaw=-35;pitch=28;distance=9;}
