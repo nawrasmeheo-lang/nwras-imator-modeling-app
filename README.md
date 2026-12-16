@@ -55,3 +55,8 @@ C++ owns geometry, viewport rendering, and performance-critical modeling operati
 ### Edit Mode (initial foundation)\n- Press `Tab` to enter or leave Edit Mode.\n- Press `V`, `E`, or `F` to switch the active component-selection mode.\n- This commit establishes the mode state and viewport indicator; mesh-component picking and topology operations are still under development.\n\n### Mirror
 - Press `M` to toggle a live, non-destructive mirror across the object's local X axis.
 - The mirrored half follows the object's transforms and is included in the selection outline.
+
+
+### Edit Mode selection
+
+Press `Tab` to enter Edit Mode. Three visible buttons on the left edge of the viewport switch between `VERTEX`, `EDGE`, and `FACE` selection; the active mode is highlighted. Keyboard shortcuts `V`, `E`, and `F` remain available.
