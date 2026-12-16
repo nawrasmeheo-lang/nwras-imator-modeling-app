@@ -15,3 +15,5 @@ jobs:
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
       - name: Build
         run: cmake --build build --parallel 2
+      - name: Run modifier topology self-tests
+        run: ./build/nwras-imator --self-test
