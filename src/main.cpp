@@ -495,6 +495,52 @@ bool fillBoundaryFromSelectedEdge(MeshObject& obj,int& selection) {
     rebuildMeshFromTopology(obj,result);selection=-1;return true;
 }
 
+
+bool subdivideSelectedFace(MeshObject& obj,int& selection) {
+    EditTopology topo=buildEditTopology(obj);
+    if(selection<0||selection>=int(topo.faces.size()))return false;
+    const EditFace face=topo.faces[size_t(selection)];
+    Vec3 center{0,0,0};
+    for(int v:face.vertices){const Vec3& p=topo.vertices[size_t(v)];center.x+=p.x;center.y+=p.y;center.z+=p.z;}
+    const float inv=1.0f/float(face.vertices.size());
+    center.x*=inv;center.y*=inv;center.z*=inv;
+    EditTopology result;result.vertices=topo.vertices;
+    for(size_t i=0;i<topo.faces.size();++i)if(int(i)!=selection)result.faces.push_back(topo.faces[i]);
+    const int centerIndex=int(result.vertices.size());result.vertices.push_back(center);
+    std::vector<int> mids; mids.reserve(face.vertices.size());
+    for(size_t i=0;i<face.vertices.size();++i) {
+        const Vec3& a=topo.vertices[size_t(face.vertices[i])];
+        const Vec3& b=topo.vertices[size_t(face.vertices[(i+1)%face.vertices.size()])];
+        result.vertices.push_back({(a.x+b.x)*.5f,(a.y+b.y)*.5f,(a.z+b.z)*.5f});
+        mids.push_back(int(result.vertices.size())-1);
+    }
+    for(size_t i=0;i<face.vertices.size();++i) {
+        const size_t next=(i+1)%face.vertices.size();
+        result.faces.push_back({{face.vertices[i],mids[i],centerIndex,mids[(i+face.vertices.size()-1)%face.vertices.size()]}});
+    }
+    rebuildMeshFromTopology(obj,result);selection=int(result.faces.size())-int(face.vertices.size());return true;
+}
+bool loopCutSelectedEdge(MeshObject& obj,int& selection) {
+    EditTopology topo=buildEditTopology(obj);
+    if(selection<0||selection>=int(topo.edges.size()))return false;
+    const EditEdge edge=topo.edges[size_t(selection)];
+    const Vec3& a=topo.vertices[size_t(edge.a)];const Vec3& b=topo.vertices[size_t(edge.b)];
+    const int midpoint=int(topo.vertices.size());
+    topo.vertices.push_back({(a.x+b.x)*.5f,(a.y+b.y)*.5f,(a.z+b.z)*.5f});
+    bool changed=false;
+    for(auto& face:topo.faces) {
+        std::vector<int> expanded;
+        for(size_t i=0;i<face.vertices.size();++i) {
+            int u=face.vertices[i],v=face.vertices[(i+1)%face.vertices.size()];
+            expanded.push_back(u);
+            if((u==edge.a&&v==edge.b)||(u==edge.b&&v==edge.a)){expanded.push_back(midpoint);changed=true;}
+        }
+        face.vertices=std::move(expanded);
+    }
+    if(!changed)return false;
+    rebuildMeshFromTopology(obj,topo);selection=-1;return true;
+}
+
 Vec3 editPointWorld(const MeshObject& obj,const Vec3& p) {
     const float a=obj.rotationY*PI/180.0f;
     const float x=p.x*obj.scale,z=p.z*obj.scale;
@@ -772,6 +818,12 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
     }
     if(k==GLFW_KEY_K && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Edge) {
         if(fillBoundaryFromSelectedEdge(objects[size_t(selected)],editSelection))std::cout<<"Filled boundary loop.\\n";
+    }
+    if(k==GLFW_KEY_U && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Face) {
+        if(subdivideSelectedFace(objects[size_t(selected)],editSelection))std::cout<<"Subdivided selected face.\\n";
+    }
+    if(k==GLFW_KEY_L && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Edge) {
+        if(loopCutSelectedEdge(objects[size_t(selected)],editSelection))std::cout<<"Split selected edge.\\n";
     }
     if(k==GLFW_KEY_F && editMode){editSelectionMode=EditSelectionMode::Face;editSelection=-1;}
     if(k==GLFW_KEY_G)activeTool=TransformTool::Move;
