@@ -37,6 +37,8 @@ bool loopCutModal=false;
 int loopCutCount=1;
 bool bevelModal=false;
 int bevelSegments=1;
+bool knifeDrawing=false;
+double knifeStartX=0,knifeStartY=0,knifeEndX=0,knifeEndY=0;
 int transformAxis=0;
 double transformStartX=0,transformStartY=0;
 Vec3 transformStartPosition{0,0,0};
@@ -723,6 +725,66 @@ bool bevelSelectedEdge(MeshObject& obj,int& selection,int segments=1) {
     if(!validateTopology(result))return false;
     rebuildMeshFromTopology(obj,result);selection=-1;return true;
 }
+bool knifeCutFaceBetweenScreenPoints(MeshObject& obj,int& selection,double sx,double sy,double ex,double ey) {
+    EditTopology topo=buildEditTopology(obj);
+    if(selection<0||selection>=int(topo.faces.size()))return false;
+    const EditFace chosen=topo.faces[size_t(selection)];
+    if(chosen.vertices.size()<4)return false;
+    auto nearestBoundary=[&](double x,double y,int& edgeIndex,float& t) {
+        double best=18.0*18.0;edgeIndex=-1;t=0;
+        for(size_t i=0;i<chosen.vertices.size();++i) {
+            float ax,ay,bx,by;
+            projectEditPoint(obj,topo.vertices[size_t(chosen.vertices[i])],ax,ay,viewportWidth,viewportHeight);
+            projectEditPoint(obj,topo.vertices[size_t(chosen.vertices[(i+1)%chosen.vertices.size()])],bx,by,viewportWidth,viewportHeight);
+            if(ax<0||bx<0)continue;
+            double dx=bx-ax,dy=by-ay,len=dx*dx+dy*dy;
+            double u=len>0?std::clamp(((x-ax)*dx+(y-ay)*dy)/len,0.0,1.0):0.0;
+            double px=ax+u*dx,py=ay+u*dy,d=std::hypot(x-px,y-py);
+            if(d<best){best=d;edgeIndex=int(i);t=float(u);}
+        }
+        return edgeIndex>=0;
+    };
+    int e0=-1,e1=-1;float t0=0,t1=0;
+    if(!nearestBoundary(sx,sy,e0,t0)||!nearestBoundary(ex,ey,e1,t1)||e0==e1)return false;
+    if(t0<.02f||t0>.98f||t1<.02f||t1>.98f)return false;
+    EditTopology result;result.vertices=topo.vertices;
+    auto pointOn=[&](int a,int b,float t) {
+        const Vec3& p=topo.vertices[size_t(a)];const Vec3& q=topo.vertices[size_t(b)];
+        result.vertices.push_back({p.x+(q.x-p.x)*t,p.y+(q.y-p.y)*t,p.z+(q.z-p.z)*t});
+        return int(result.vertices.size())-1;
+    };
+    int c0=pointOn(chosen.vertices[size_t(e0)],chosen.vertices[(size_t(e0)+1)%chosen.vertices.size()],t0);
+    int c1=pointOn(chosen.vertices[size_t(e1)],chosen.vertices[(size_t(e1)+1)%chosen.vertices.size()],t1);
+    std::vector<int> boundary;
+    for(size_t i=0;i<chosen.vertices.size();++i) {
+        boundary.push_back(chosen.vertices[i]);
+        if(int(i)==e0)boundary.push_back(c0);
+        if(int(i)==e1)boundary.push_back(c1);
+    }
+    size_t p0=size_t(std::find(boundary.begin(),boundary.end(),c0)-boundary.begin());
+    size_t p1=size_t(std::find(boundary.begin(),boundary.end(),c1)-boundary.begin());
+    auto path=[&](size_t from,size_t to) {
+        std::vector<int> v;size_t i=from;
+        for(;;){v.push_back(boundary[i]);if(i==to)break;i=(i+1)%boundary.size();}
+        return v;
+    };
+    auto a=path(p0,p1),b=path(p1,p0);
+    if(a.size()<3||b.size()<3)return false;
+    for(size_t fi=0;fi<topo.faces.size();++fi) {
+        if(int(fi)==selection){result.faces.push_back({a});result.faces.push_back({b});continue;}
+        const auto& face=topo.faces[fi].vertices;std::vector<int> expanded;
+        for(size_t i=0;i<face.size();++i) {
+            int u=face[i],v=face[(i+1)%face.size()];expanded.push_back(u);
+            auto insert=[&](int x,int y,int c){if((u==x&&v==y)||(u==y&&v==x))expanded.push_back(c);};
+            insert(chosen.vertices[size_t(e0)],chosen.vertices[(size_t(e0)+1)%chosen.vertices.size()],c0);
+            insert(chosen.vertices[size_t(e1)],chosen.vertices[(size_t(e1)+1)%chosen.vertices.size()],c1);
+        }
+        result.faces.push_back({expanded});
+    }
+    if(!validateTopology(result))return false;
+    rebuildMeshFromTopology(obj,result);selection=-1;return true;
+}
+
 bool knifeSplitSelectedFace(MeshObject& obj,int& selection) {
     EditTopology topo=buildEditTopology(obj);
     if(selection<0||selection>=int(topo.faces.size()))return false;
@@ -949,6 +1011,12 @@ void drawViewportHeader(int width,int height) {
         }
     } else drawText(viewportX+14,91,"OBJECT MODE",1.4f,.75f,.76f,.75f);
     drawText(viewportX+14,121,"USER PERSPECTIVE",1.25f,.80f,.81f,.82f);
+    if(knifeDrawing) {
+        glColor3f(1.0f,.72f,.12f);glLineWidth(2.5f);glBegin(GL_LINES);glVertex2d(knifeStartX,knifeStartY);glVertex2d(knifeEndX,knifeEndY);glEnd();
+        rect(viewportX+220,82,196,30,.12f,.095f,.035f);
+        drawText(viewportX+231,91,"KNIFE DRAW",1.25f,.98f,.78f,.28f);
+        drawText(viewportX+220,117,"DRAG EDGE TO EDGE  ESC",1.0f,.82f,.82f,.80f);
+    }
     if(bevelModal) {
         rect(viewportX+220,82,196,30,.12f,.095f,.035f);
         drawText(viewportX+231,91,"BEVEL SEGMENTS",1.25f,.98f,.78f,.28f);
@@ -1064,6 +1132,7 @@ void mouseButton(GLFWwindow* w,int button,int action,int) {
     if(button!=GLFW_MOUSE_BUTTON_LEFT)return;
     if(action==GLFW_PRESS){
         glfwGetCursorPos(w,&lastX,&lastY);pressX=lastX;pressY=lastY;
+        if(knifeDrawing){knifeStartX=knifeEndX=lastX;knifeStartY=knifeEndY=lastY;dragging=false;transformDragging=false;return;}
         int width,height;glfwGetFramebufferSize(w,&width,&height);
         int hit=gizmoHit(lastX,lastY,viewportWidth,viewportHeight);
         if(hit&&selected>=0&&selected<int(objects.size())) {
@@ -1073,6 +1142,12 @@ void mouseButton(GLFWwindow* w,int button,int action,int) {
         } else {dragging=true;transformDragging=false;}
     }
     else if(action==GLFW_RELEASE) {
+        if(knifeDrawing){
+            double x,y;glfwGetCursorPos(w,&x,&y);knifeEndX=x;knifeEndY=y;
+            if(selected>=0&&selected<int(objects.size())&&std::hypot(knifeEndX-knifeStartX,knifeEndY-knifeStartY)>12.0)
+                std::cout<<(knifeCutFaceBetweenScreenPoints(objects[size_t(selected)],editSelection,knifeStartX,knifeStartY,knifeEndX,knifeEndY)?"Knife cut created.\\n":"Knife cut could not be applied; draw between two different face edges.\\n");
+            knifeDrawing=false;dragging=false;return;
+        }
         dragging=false;transformDragging=false;double x,y;glfwGetCursorPos(w,&x,&y);
         if(std::abs(x-pressX)<5&&std::abs(y-pressY)<5) {
             int width,height;glfwGetFramebufferSize(w,&width,&height);
@@ -1081,6 +1156,7 @@ void mouseButton(GLFWwindow* w,int button,int action,int) {
     }
 }
 void cursorMove(GLFWwindow* w,double x,double y) {
+    if(knifeDrawing){knifeEndX=x;knifeEndY=y;return;}
     if(transformDragging&&selected>=0&&selected<int(objects.size())) {
         auto& obj=objects[size_t(selected)];float dx=float(x-transformStartX),dy=float(y-transformStartY);
         if(activeTool==TransformTool::Move) {
@@ -1103,6 +1179,7 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
     if(k==GLFW_KEY_ESCAPE) {
         if(loopCutModal){loopCutModal=false;loopCutCount=1;}
         else if(bevelModal){bevelModal=false;bevelSegments=1;}
+        else if(knifeDrawing){knifeDrawing=false;}
         else glfwSetWindowShouldClose(w,GLFW_TRUE);
         return;
     }
@@ -1156,8 +1233,8 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
     if(k==GLFW_KEY_B && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Edge && editSelection>=0) {
         bevelModal=true;bevelSegments=1;
     }
-    if(k==GLFW_KEY_N && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Face) {
-        if(knifeSplitSelectedFace(objects[size_t(selected)],editSelection))std::cout<<"Knife split selected face along a diagonal.\\n";
+    if(k==GLFW_KEY_N && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Face && editSelection>=0) {
+        knifeDrawing=true;knifeStartX=knifeEndX=0;knifeStartY=knifeEndY=0;
     }
     if(k==GLFW_KEY_H && editMode && selected>=0 && selected<int(objects.size())) {
         if(bridgeBoundaryLoops(objects[size_t(selected)],editSelection))std::cout<<"Bridged two boundary loops.\\n";
