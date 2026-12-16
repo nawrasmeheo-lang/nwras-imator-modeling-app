@@ -76,15 +76,35 @@ void rebuildTopologyEdges(EditTopology& topology) {
 }
 void polygon(MeshObject& m,const std::vector<Vec3>& points) {
     if(points.size()<3)return;
+    std::vector<Vec3> clean;
+    for(const Vec3& p:points) {
+        if(clean.empty() || std::abs(clean.back().x-p.x)>0.0001f ||
+           std::abs(clean.back().y-p.y)>0.0001f || std::abs(clean.back().z-p.z)>0.0001f)
+            clean.push_back(p);
+    }
+    if(clean.size()>2 && std::abs(clean.front().x-clean.back().x)<0.0001f &&
+       std::abs(clean.front().y-clean.back().y)<0.0001f &&
+       std::abs(clean.front().z-clean.back().z)<0.0001f) clean.pop_back();
+    if(clean.size()<3)return;
     EditFace face;
-    for(const Vec3& p:points)face.vertices.push_back(meshVertex(m,p));
+    for(const Vec3& p:clean) {
+        int index=meshVertex(m,p);
+        if(face.vertices.empty() || face.vertices.back()!=index) face.vertices.push_back(index);
+    }
+    if(face.vertices.size()>2 && face.vertices.front()==face.vertices.back())face.vertices.pop_back();
+    if(face.vertices.size()<3)return;
+    // Reject zero-area polygons before they enter the authoritative topology.
+    Vec3 n{0,0,0};
+    for(size_t i=0;i<clean.size();++i) {
+        const Vec3& a=clean[i];const Vec3& b=clean[(i+1)%clean.size()];
+        n.x+=(a.y-b.y)*(a.z+b.z);n.y+=(a.z-b.z)*(a.x+b.x);n.z+=(a.x-b.x)*(a.y+b.y);
+    }
+    if(n.x*n.x+n.y*n.y+n.z*n.z<1e-12f)return;
     m.topology.faces.push_back(face);
     rebuildTopologyEdges(m.topology);
-    const Vec3& a=points[0];
-    for(size_t i=1;i+1<points.size();++i) {
-        m.triangles.push_back(a);
-        m.triangles.push_back(points[i]);
-        m.triangles.push_back(points[i+1]);
+    const Vec3& a=clean[0];
+    for(size_t i=1;i+1<clean.size();++i) {
+        m.triangles.push_back(a);m.triangles.push_back(clean[i]);m.triangles.push_back(clean[i+1]);
     }
     m.topologyInitialized=true;
 }
@@ -321,13 +341,31 @@ EditTopology buildEditTopology(const MeshObject& obj) {
 }
 
 bool validateTopology(const EditTopology& topo) {
+    std::vector<int> edgeUse;
+    std::vector<std::pair<int,int>> edges;
     for(const auto& face:topo.faces) {
         if(face.vertices.size()<3)return false;
-        for(int index:face.vertices)if(index<0||index>=int(topo.vertices.size()))return false;
         std::vector<int> unique=face.vertices;
+        for(int index:face.vertices)if(index<0||index>=int(topo.vertices.size()))return false;
         std::sort(unique.begin(),unique.end());
         if(std::adjacent_find(unique.begin(),unique.end())!=unique.end())return false;
+        Vec3 normal{0,0,0};
+        for(size_t i=0;i<face.vertices.size();++i) {
+            const Vec3& a=topo.vertices[size_t(face.vertices[i])];
+            const Vec3& b=topo.vertices[size_t(face.vertices[(i+1)%face.vertices.size()])];
+            normal.x+=(a.y-b.y)*(a.z+b.z);
+            normal.y+=(a.z-b.z)*(a.x+b.x);
+            normal.z+=(a.x-b.x)*(a.y+b.y);
+            int u=face.vertices[i],v=face.vertices[(i+1)%face.vertices.size()];
+            if(u>v)std::swap(u,v);
+            auto it=std::find(edges.begin(),edges.end(),std::make_pair(u,v));
+            if(it==edges.end()){edges.push_back({u,v});edgeUse.push_back(1);}
+            else ++edgeUse[size_t(it-edges.begin())];
+        }
+        if(normal.x*normal.x+normal.y*normal.y+normal.z*normal.z<1e-12f)return false;
     }
+    // Boundary edges (one face) are valid; edges shared by more than two faces are not.
+    for(int uses:edgeUse)if(uses>2)return false;
     return true;
 }
 
@@ -497,6 +535,18 @@ void drawEditComponents(int width,int height) {
     }
     glEnable(GL_DEPTH_TEST);glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
 }
+bool pointInProjectedPolygon(double x,double y,const std::vector<std::array<double,2>>& polygon) {
+    bool inside=false;
+    if(polygon.size()<3)return false;
+    for(size_t i=0,j=polygon.size()-1;i<polygon.size();j=i++) {
+        const double xi=polygon[i][0],yi=polygon[i][1];
+        const double xj=polygon[j][0],yj=polygon[j][1];
+        const bool crosses=((yi>y)!=(yj>y)) &&
+            (x<(xj-xi)*(y-yi)/(yj-yi)+xi);
+        if(crosses)inside=!inside;
+    }
+    return inside;
+}
 bool selectEditComponentAt(double x,double y,int width,int height) {
     if(!editMode||selected<0||selected>=int(objects.size()))return false;
     const auto& obj=objects[size_t(selected)];const auto topo=buildEditTopology(obj);
@@ -517,12 +567,26 @@ bool selectEditComponentAt(double x,double y,int width,int height) {
             if(ax>=0&&bx>=0&&d<best){best=d;hit=int(i);}
         }
     } else {
+        best=std::numeric_limits<double>::max();
         for(size_t i=0;i<topo.faces.size();++i) {
-            const auto& face=topo.faces[i];double px=0,py=0;bool visible=true;
-            for(int index:face.vertices) { float sx,sy;projectEditPoint(obj,topo.vertices[size_t(index)],sx,sy,width,height);if(sx<0)visible=false;px+=sx;py+=sy; }
-            px/=double(face.vertices.size());py/=double(face.vertices.size());
-            const double dx=x-px,dy=y-py,d=dx*dx+dy*dy;
-            if(visible&&d<best){best=d;hit=int(i);}
+            const auto& face=topo.faces[i];
+            std::vector<std::array<double,2>> projected;projected.reserve(face.vertices.size());
+            bool visible=true;
+            for(int index:face.vertices) {
+                float sx,sy;projectEditPoint(obj,topo.vertices[size_t(index)],sx,sy,width,height);
+                if(sx<0){visible=false;break;}
+                projected.push_back({double(sx),double(sy)});
+            }
+            if(visible && pointInProjectedPolygon(x,y,projected)) {
+                // Prefer the smaller projected polygon when overlapping faces meet at a silhouette.
+                double area=0;
+                for(size_t k=0;k<projected.size();++k) {
+                    const auto& a=projected[k];const auto& b=projected[(k+1)%projected.size()];
+                    area+=a[0]*b[1]-b[0]*a[1];
+                }
+                const double score=std::abs(area);
+                if(score<best){best=score;hit=int(i);}
+            }
         }
     }
     editSelection=hit;return hit>=0;
