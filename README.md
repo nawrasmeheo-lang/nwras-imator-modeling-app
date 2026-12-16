@@ -2,15 +2,29 @@
 
 A lightweight native 3D modeling application foundation designed to run on modest hardware.
 
-## Current foundation
-- Native C++17 application.
-- GLFW window and OpenGL 2.1 compatibility rendering path.
-- Interactive 3D viewport with grid, XYZ axes, and a starter cube.
-- Orbit with left mouse drag, zoom with the scroll wheel, reset view with **R**, exit with **Esc**.
+## Current features
+- Native C++17 application using GLFW and the OpenGL 2.1 compatibility renderer.
+- Interactive 3D viewport with grid, XYZ axes, orbit camera, and zoom.
+- Primitive mesh creation: Cube, UV Sphere, Cylinder, and Plane.
+- Basic object management: select next/previous object, duplicate, and delete.
+- Selected objects are highlighted; the window title shows the object count and selected object.
 - No browser, Electron, or WebGL runtime.
 
+## Viewport controls
+- **Left mouse drag:** orbit the view.
+- **Mouse wheel:** zoom.
+- **R:** reset the view.
+- **1 / 2 / 3 / 4:** add Cube / Sphere / Cylinder / Plane.
+- **Tab:** select next object.
+- **Shift + Tab:** select previous object.
+- **Ctrl + D:** duplicate the selected object.
+- **Delete / Backspace:** delete the selected object.
+- **Esc:** exit.
+
+The object list is also printed to the application console whenever it changes.
+
 ## Hardware target
-The first viewport intentionally uses a conservative OpenGL compatibility path suitable for older integrated graphics such as Intel HD Graphics 4000. Actual driver support varies by operating system.
+The viewport intentionally uses a conservative OpenGL compatibility path suitable for older integrated graphics such as Intel HD Graphics 4000. Actual driver support varies by operating system.
 
 ## Build
 Requirements: CMake 3.20+, a C++17 compiler, OpenGL development headers, and internet access on the first configure (CMake downloads GLFW).
