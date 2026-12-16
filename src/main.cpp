@@ -541,6 +541,131 @@ bool loopCutSelectedEdge(MeshObject& obj,int& selection) {
     rebuildMeshFromTopology(obj,topo);selection=-1;return true;
 }
 
+
+bool bevelSelectedEdge(MeshObject& obj,int& selection) {
+    EditTopology topo=buildEditTopology(obj);
+    if(selection<0||selection>=int(topo.edges.size()))return false;
+    const EditEdge edge=topo.edges[size_t(selection)];
+    struct Adjacent { size_t face; int atA; int atB; };
+    std::vector<Adjacent> adjacent;
+    for(size_t fi=0;fi<topo.faces.size();++fi) {
+        const auto& v=topo.faces[fi].vertices;
+        for(size_t i=0;i<v.size();++i) {
+            int a=v[i],b=v[(i+1)%v.size()];
+            if((a==edge.a&&b==edge.b)||(a==edge.b&&b==edge.a)) {
+                adjacent.push_back({fi,a,b});break;
+            }
+        }
+    }
+    if(adjacent.size()!=2)return false;
+    constexpr float width=.18f;
+    EditTopology result;result.vertices=topo.vertices;
+    std::array<std::array<int,2>,2> cut{};
+    for(size_t side=0;side<2;++side) {
+        const auto& face=topo.faces[adjacent[side].face];
+        const auto& v=face.vertices;
+        size_t ia=0;
+        for(;ia<v.size();++ia)if(v[ia]==adjacent[side].atA&&v[(ia+1)%v.size()]==adjacent[side].atB)break;
+        if(ia==v.size())return false;
+        int a=v[ia],b=v[(ia+1)%v.size()];
+        int prev=v[(ia+v.size()-1)%v.size()],next=v[(ia+2)%v.size()];
+        const Vec3 pa=topo.vertices[size_t(a)],pb=topo.vertices[size_t(b)];
+        const Vec3 pp=topo.vertices[size_t(prev)],pn=topo.vertices[size_t(next)];
+        auto toward=[&](const Vec3& from,const Vec3& to) {
+            return Vec3{from.x+(to.x-from.x)*width,from.y+(to.y-from.y)*width,from.z+(to.z-from.z)*width};
+        };
+        result.vertices.push_back(toward(pa,pp));int ca=int(result.vertices.size())-1;
+        result.vertices.push_back(toward(pb,pn));int cb=int(result.vertices.size())-1;
+        cut[side]={{ca,cb}};
+    }
+    for(size_t fi=0;fi<topo.faces.size();++fi) {
+        bool isAdjacent=false;for(const auto& a:adjacent)if(a.face==fi)isAdjacent=true;
+        if(!isAdjacent){result.faces.push_back(topo.faces[fi]);continue;}
+        const auto& v=topo.faces[fi].vertices;std::vector<int> trimmed;
+        for(size_t i=0;i<v.size();++i) {
+            int a=v[i],b=v[(i+1)%v.size()];
+            if((a==adjacent[&topo.faces[fi]-topo.faces.data()].atA &&
+                b==adjacent[&topo.faces[fi]-topo.faces.data()].atB)) {
+                trimmed.push_back(cut[&topo.faces[fi]-topo.faces.data()][0]);
+                trimmed.push_back(cut[&topo.faces[fi]-topo.faces.data()][1]);
+                ++i;
+            } else trimmed.push_back(a);
+        }
+        result.faces.push_back({trimmed});
+    }
+    result.faces.push_back({{cut[0][0],cut[0][1],cut[1][1],cut[1][0]}});
+    rebuildMeshFromTopology(obj,result);selection=-1;return true;
+}
+bool knifeSplitSelectedFace(MeshObject& obj,int& selection) {
+    EditTopology topo=buildEditTopology(obj);
+    if(selection<0||selection>=int(topo.faces.size()))return false;
+    const auto face=topo.faces[size_t(selection)];
+    if(face.vertices.size()<4)return false;
+    size_t first=0,second=face.vertices.size()/2;
+    // Split the polygon along a stable diagonal between opposite corners.
+    std::vector<int> a,b;
+    for(size_t i=first;i<=second;++i)a.push_back(face.vertices[i]);
+    for(size_t i=second;i<face.vertices.size();++i)b.push_back(face.vertices[i]);
+    b.push_back(face.vertices[first]);
+    if(a.size()<3||b.size()<3)return false;
+    EditTopology result;result.vertices=topo.vertices;
+    for(size_t i=0;i<topo.faces.size();++i)if(int(i)!=selection)result.faces.push_back(topo.faces[i]);
+    result.faces.push_back({a});result.faces.push_back({b});
+    rebuildMeshFromTopology(obj,result);selection=int(result.faces.size())-2;return true;
+}
+bool bridgeBoundaryLoops(MeshObject& obj,int& selection) {
+    EditTopology topo=buildEditTopology(obj);
+    std::vector<std::pair<int,int>> boundary;
+    auto key=[](int a,int b){if(a>b)std::swap(a,b);return std::pair<int,int>{a,b};};
+    for(const auto& e:topo.edges) {
+        int uses=0;
+        for(const auto& f:topo.faces)for(size_t i=0;i<f.vertices.size();++i)
+            if(key(f.vertices[i],f.vertices[(i+1)%f.vertices.size()])==key(e.a,e.b))++uses;
+        if(uses==1)boundary.push_back(key(e.a,e.b));
+    }
+    std::vector<std::vector<int>> adjacency(topo.vertices.size());
+    for(const auto& e:boundary){adjacency[size_t(e.first)].push_back(e.second);adjacency[size_t(e.second)].push_back(e.first);}
+    std::vector<bool> seen(topo.vertices.size(),false);
+    std::vector<std::vector<int>> loops;
+    for(size_t start=0;start<adjacency.size();++start)if(!seen[start]&&!adjacency[start].empty()) {
+        std::vector<int> component;std::vector<int> stack{int(start)};seen[start]=true;
+        while(!stack.empty()) {int v=stack.back();stack.pop_back();component.push_back(v);
+            for(int n:adjacency[size_t(v)])if(!seen[size_t(n)]){seen[size_t(n)]=true;stack.push_back(n);}
+        }
+        if(component.size()<3)return false;
+        for(int v:component)if(adjacency[size_t(v)].size()!=2)return false;
+        std::vector<int> loop;int previous=-1,current=component[0],first=current;
+        for(size_t guard=0;guard<=component.size();++guard) {
+            loop.push_back(current);const auto& n=adjacency[size_t(current)];
+            int next=n[0]==previous?n[1]:n[0];previous=current;current=next;
+            if(current==first)break;
+        }
+        if(current!=first||loop.size()!=component.size())return false;
+        loops.push_back(loop);
+    }
+    if(loops.size()!=2||loops[0].size()!=loops[1].size())return false;
+    auto& a=loops[0];auto& b=loops[1];
+    // Choose the orientation and offset minimizing total bridge length.
+    float best=std::numeric_limits<float>::max();int bestOffset=0;bool reverse=false;
+    for(int rev=0;rev<2;++rev)for(size_t offset=0;offset<b.size();++offset) {
+        float cost=0;
+        for(size_t i=0;i<a.size();++i) {
+            size_t j=rev?(offset+b.size()-i)%b.size():(offset+i)%b.size();
+            const Vec3& p=topo.vertices[size_t(a[i])];const Vec3& q=topo.vertices[size_t(b[j])];
+            float dx=p.x-q.x,dy=p.y-q.y,dz=p.z-q.z;cost+=dx*dx+dy*dy+dz*dz;
+        }
+        if(cost<best){best=cost;bestOffset=int(offset);reverse=rev!=0;}
+    }
+    EditTopology result=topo;
+    for(size_t i=0;i<a.size();++i) {
+        size_t ni=(i+1)%a.size();
+        size_t j=reverse?(size_t(bestOffset)+b.size()-i)%b.size():(size_t(bestOffset)+i)%b.size();
+        size_t nj=reverse?(size_t(bestOffset)+b.size()-ni)%b.size():(size_t(bestOffset)+ni)%b.size();
+        result.faces.push_back({{a[i],a[ni],b[nj],b[j]}});
+    }
+    rebuildMeshFromTopology(obj,result);selection=-1;return true;
+}
+
 Vec3 editPointWorld(const MeshObject& obj,const Vec3& p) {
     const float a=obj.rotationY*PI/180.0f;
     const float x=p.x*obj.scale,z=p.z*obj.scale;
@@ -824,6 +949,15 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
     }
     if(k==GLFW_KEY_L && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Edge) {
         if(loopCutSelectedEdge(objects[size_t(selected)],editSelection))std::cout<<"Split selected edge.\\n";
+    }
+    if(k==GLFW_KEY_B && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Edge) {
+        if(bevelSelectedEdge(objects[size_t(selected)],editSelection))std::cout<<"Beveled selected edge.\\n";
+    }
+    if(k==GLFW_KEY_N && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Face) {
+        if(knifeSplitSelectedFace(objects[size_t(selected)],editSelection))std::cout<<"Knife split selected face along a diagonal.\\n";
+    }
+    if(k==GLFW_KEY_H && editMode && selected>=0 && selected<int(objects.size())) {
+        if(bridgeBoundaryLoops(objects[size_t(selected)],editSelection))std::cout<<"Bridged two boundary loops.\\n";
     }
     if(k==GLFW_KEY_F && editMode){editSelectionMode=EditSelectionMode::Face;editSelection=-1;}
     if(k==GLFW_KEY_G)activeTool=TransformTool::Move;
