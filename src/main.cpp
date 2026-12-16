@@ -393,7 +393,7 @@ bool fillBoundaryFromSelectedEdge(MeshObject& obj,int& selection) {
     }
     if(current!=start||loop.size()<3)return false;
     EditTopology result=topo;result.faces.push_back({loop});
-    rebuildMeshFromTopology(obj,result);selection=int(result.edges.size());return true;
+    rebuildMeshFromTopology(obj,result);selection=-1;return true;
 }
 
 Vec3 editPointWorld(const MeshObject& obj,const Vec3& p) {
