@@ -35,6 +35,8 @@ EditSelectionMode editSelectionMode=EditSelectionMode::Vertex;
 int editSelection=-1;
 bool loopCutModal=false;
 int loopCutCount=1;
+bool bevelModal=false;
+int bevelSegments=1;
 int transformAxis=0;
 double transformStartX=0,transformStartY=0;
 Vec3 transformStartPosition{0,0,0};
@@ -657,12 +659,13 @@ bool loopCutSelectedEdge(MeshObject& obj,int& selection,int cuts=1) {
     selection=-1;
     return true;
 }
-bool bevelSelectedEdge(MeshObject& obj,int& selection) {
+bool bevelSelectedEdge(MeshObject& obj,int& selection,int segments=1) {
     EditTopology topo=buildEditTopology(obj);
     if(selection<0||selection>=int(topo.edges.size()))return false;
     const EditEdge edge=topo.edges[size_t(selection)];
     const auto adjacent=edgeFaces(topo,edge.a,edge.b);
     if(adjacent.size()!=2)return false;
+    segments=std::clamp(segments,1,8);
     constexpr float width=.20f;
     EditTopology result;result.vertices=topo.vertices;
     std::array<std::array<int,2>,2> cuts{};
@@ -696,7 +699,27 @@ bool bevelSelectedEdge(MeshObject& obj,int& selection) {
         }
         result.faces.push_back({rebuilt});
     }
-    result.faces.push_back({{cuts[0][0],cuts[0][1],cuts[1][1],cuts[1][0]}});
+    const Vec3 n0=faceNormal(topo,topo.faces[adjacent[0]]);
+    const Vec3 n1=faceNormal(topo,topo.faces[adjacent[1]]);
+    Vec3 bulge{n0.x+n1.x,n0.y+n1.y,n0.z+n1.z};
+    const float bl=std::sqrt(bulge.x*bulge.x+bulge.y*bulge.y+bulge.z*bulge.z);
+    if(bl>1e-6f){bulge.x/=bl;bulge.y/=bl;bulge.z/=bl;}
+    std::vector<int> rowA{cuts[0][0]},rowB{cuts[0][1]};
+    for(int step=1;step<segments;++step) {
+        const float t=float(step)/float(segments);
+        const float offset=std::sin(PI*t)*width*.12f;
+        const Vec3& a0=result.vertices[size_t(cuts[0][0])];
+        const Vec3& a1=result.vertices[size_t(cuts[1][1])];
+        const Vec3& b0=result.vertices[size_t(cuts[0][1])];
+        const Vec3& b1=result.vertices[size_t(cuts[1][0])];
+        result.vertices.push_back({a0.x+(a1.x-a0.x)*t+bulge.x*offset,a0.y+(a1.y-a0.y)*t+bulge.y*offset,a0.z+(a1.z-a0.z)*t+bulge.z*offset});
+        rowA.push_back(int(result.vertices.size())-1);
+        result.vertices.push_back({b0.x+(b1.x-b0.x)*t+bulge.x*offset,b0.y+(b1.y-b0.y)*t+bulge.y*offset,b0.z+(b1.z-b0.z)*t+bulge.z*offset});
+        rowB.push_back(int(result.vertices.size())-1);
+    }
+    rowA.push_back(cuts[1][1]);rowB.push_back(cuts[1][0]);
+    for(int i=0;i<segments;++i)
+        result.faces.push_back({{rowA[size_t(i)],rowB[size_t(i)],rowB[size_t(i+1)],rowA[size_t(i+1)]}});
     if(!validateTopology(result))return false;
     rebuildMeshFromTopology(obj,result);selection=-1;return true;
 }
@@ -926,6 +949,12 @@ void drawViewportHeader(int width,int height) {
         }
     } else drawText(viewportX+14,91,"OBJECT MODE",1.4f,.75f,.76f,.75f);
     drawText(viewportX+14,121,"USER PERSPECTIVE",1.25f,.80f,.81f,.82f);
+    if(bevelModal) {
+        rect(viewportX+220,82,196,30,.12f,.095f,.035f);
+        drawText(viewportX+231,91,"BEVEL SEGMENTS",1.25f,.98f,.78f,.28f);
+        drawText(viewportX+374,91,std::to_string(bevelSegments),1.55f,1.0f,.90f,.48f);
+        drawText(viewportX+220,117,"SCROLL  ENTER  ESC",1.05f,.82f,.82f,.80f);
+    }
     if(loopCutModal) {
         rect(viewportX+220,82,196,30,.12f,.095f,.035f);
         drawText(viewportX+231,91,"LOOP CUTS",1.35f,.98f,.78f,.28f);
@@ -1068,12 +1097,22 @@ void cursorMove(GLFWwindow* w,double x,double y) {
     if(!dragging)return;
     yaw+=float(x-lastX)*.45f;pitch=std::clamp(pitch+float(y-lastY)*.35f,-85.0f,85.0f);lastX=x;lastY=y;
 }
-void scroll(GLFWwindow*,double,double y){if(loopCutModal){if(y>0)loopCutCount=std::min(loopCutCount+int(std::ceil(y)),32);else if(y<0)loopCutCount=std::max(loopCutCount-int(std::ceil(-y)),1);return;}distance=std::clamp(distance-float(y)*.7f,3.0f,35.0f);}
+void scroll(GLFWwindow*,double,double y){if(loopCutModal){if(y>0)loopCutCount=std::min(loopCutCount+int(std::ceil(y)),32);else if(y<0)loopCutCount=std::max(loopCutCount-int(std::ceil(-y)),1);return;}if(bevelModal){if(y>0)bevelSegments=std::min(bevelSegments+int(std::ceil(y)),8);else if(y<0)bevelSegments=std::max(bevelSegments-int(std::ceil(-y)),1);return;}distance=std::clamp(distance-float(y)*.7f,3.0f,35.0f);}
 void key(GLFWwindow* w,int k,int,int action,int mods) {
     if(action!=GLFW_PRESS&&action!=GLFW_REPEAT)return;
     if(k==GLFW_KEY_ESCAPE) {
         if(loopCutModal){loopCutModal=false;loopCutCount=1;}
+        else if(bevelModal){bevelModal=false;bevelSegments=1;}
         else glfwSetWindowShouldClose(w,GLFW_TRUE);
+        return;
+    }
+    if(bevelModal) {
+        if(k==GLFW_KEY_ENTER||k==GLFW_KEY_KP_ENTER) {
+            if(selected>=0&&selected<int(objects.size())&&bevelSelectedEdge(objects[size_t(selected)],editSelection,bevelSegments))
+                std::cout<<"Bevel applied with "<<bevelSegments<<" segments.\\n";
+            else std::cout<<"Bevel could not be applied to this edge.\\n";
+            bevelModal=false;bevelSegments=1;
+        }
         return;
     }
     if(loopCutModal) {
@@ -1114,8 +1153,8 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
     if(k==GLFW_KEY_U && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Face) {
         if(subdivideSelectedFace(objects[size_t(selected)],editSelection))std::cout<<"Subdivided selected face.\\n";
     }
-    if(k==GLFW_KEY_B && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Edge) {
-        if(bevelSelectedEdge(objects[size_t(selected)],editSelection))std::cout<<"Beveled selected edge.\\n";
+    if(k==GLFW_KEY_B && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Edge && editSelection>=0) {
+        bevelModal=true;bevelSegments=1;
     }
     if(k==GLFW_KEY_N && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Face) {
         if(knifeSplitSelectedFace(objects[size_t(selected)],editSelection))std::cout<<"Knife split selected face along a diagonal.\\n";
