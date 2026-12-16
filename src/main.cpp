@@ -4,6 +4,7 @@
 #include <cmath>
 #include <iostream>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -191,7 +192,7 @@ void mouseButton(GLFWwindow* w,int button,int action,int) {
         dragging=false;double x,y;glfwGetCursorPos(w,&x,&y);
         if(std::abs(x-pressX)<5&&std::abs(y-pressY)<5) {
             int width,height;glfwGetFramebufferSize(w,&width,&height);
-            selectAt(x,y,width,height);
+            selectAt(x,y,width,height);updateTitle(w);
         }
     }
 }
