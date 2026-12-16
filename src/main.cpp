@@ -725,6 +725,8 @@ bool bevelSelectedEdge(MeshObject& obj,int& selection,int segments=1) {
     if(!validateTopology(result))return false;
     rebuildMeshFromTopology(obj,result);selection=-1;return true;
 }
+void projectEditPoint(const MeshObject& obj,const Vec3& p,float& x,float& y,int w,int h);
+
 bool knifeCutFaceBetweenScreenPoints(MeshObject& obj,int& selection,double sx,double sy,double ex,double ey) {
     EditTopology topo=buildEditTopology(obj);
     if(selection<0||selection>=int(topo.faces.size()))return false;
