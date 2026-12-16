@@ -755,7 +755,7 @@ bool knifeCutFaceBetweenScreenPoints(MeshObject& obj,int& selection,double sx,do
     EditTopology topo=buildEditTopology(obj);
     if(selection<0||selection>=int(topo.faces.size()))return false;
     const EditFace chosen=topo.faces[size_t(selection)];
-    if(chosen.vertices.size()<4)return false;
+    if(chosen.vertices.size()<3)return false;
     auto nearestBoundary=[&](double x,double y,int& edgeIndex,float& t) {
         double best=18.0*18.0;edgeIndex=-1;t=0;
         for(size_t i=0;i<chosen.vertices.size();++i) {
@@ -1199,16 +1199,19 @@ void cursorMove(GLFWwindow* w,double x,double y) {
     if(!dragging)return;
     yaw+=float(x-lastX)*.45f;pitch=std::clamp(pitch+float(y-lastY)*.35f,-85.0f,85.0f);lastX=x;lastY=y;
 }
-void scroll(GLFWwindow*,double,double y){if(loopCutModal){if(y>0)loopCutCount=std::min(loopCutCount+int(std::ceil(y)),32);else if(y<0)loopCutCount=std::max(loopCutCount-int(std::ceil(-y)),1);return;}if(bevelModal){if(y>0)bevelSegments=std::min(bevelSegments+int(std::ceil(y)),8);else if(y<0)bevelSegments=std::max(bevelSegments-int(std::ceil(-y)),1);return;}distance=std::clamp(distance-float(y)*.7f,3.0f,35.0f);}
+void scroll(GLFWwindow*,double,double y){if(knifeDrawing)return;if(loopCutModal){if(y>0)loopCutCount=std::min(loopCutCount+int(std::ceil(y)),32);else if(y<0)loopCutCount=std::max(loopCutCount-int(std::ceil(-y)),1);return;}if(bevelModal){if(y>0)bevelSegments=std::min(bevelSegments+int(std::ceil(y)),8);else if(y<0)bevelSegments=std::max(bevelSegments-int(std::ceil(-y)),1);return;}distance=std::clamp(distance-float(y)*.7f,3.0f,35.0f);}
 void key(GLFWwindow* w,int k,int,int action,int mods) {
     if(action!=GLFW_PRESS&&action!=GLFW_REPEAT)return;
     if(k==GLFW_KEY_ESCAPE) {
         if(loopCutModal){loopCutModal=false;loopCutCount=1;}
         else if(bevelModal){bevelModal=false;bevelSegments=1;}
-        else if(knifeDrawing){knifeDrawing=false;}
+        else if(knifeDrawing){knifeDrawing=false;knifeStartX=knifeStartY=knifeEndX=knifeEndY=0;dragging=false;transformDragging=false;}
         else glfwSetWindowShouldClose(w,GLFW_TRUE);
         return;
     }
+    // Keep the knife interaction modal: unrelated shortcuts must not change
+    // selection, tools, or scene objects while the user is drawing a cut.
+    if(knifeDrawing)return;
     if(bevelModal) {
         if(k==GLFW_KEY_ENTER||k==GLFW_KEY_KP_ENTER) {
             if(selected>=0&&selected<int(objects.size())&&bevelSelectedEdge(objects[size_t(selected)],editSelection,bevelSegments))
