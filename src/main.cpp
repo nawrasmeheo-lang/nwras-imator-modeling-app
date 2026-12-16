@@ -721,7 +721,7 @@ void mouseButton(GLFWwindow* w,int button,int action,int) {
     if(action==GLFW_PRESS){
         glfwGetCursorPos(w,&lastX,&lastY);pressX=lastX;pressY=lastY;
         int width,height;glfwGetFramebufferSize(w,&width,&height);
-        int hit=gizmoHit(lastX,lastY,width,height);
+        int hit=gizmoHit(lastX,lastY,viewportWidth,viewportHeight);
         if(hit&&selected>=0&&selected<int(objects.size())) {
             transformDragging=true;transformAxis=hit;transformStartX=lastX;transformStartY=lastY;
             auto& obj=objects[size_t(selected)];transformStartPosition=obj.position;
@@ -732,7 +732,7 @@ void mouseButton(GLFWwindow* w,int button,int action,int) {
         dragging=false;transformDragging=false;double x,y;glfwGetCursorPos(w,&x,&y);
         if(std::abs(x-pressX)<5&&std::abs(y-pressY)<5) {
             int width,height;glfwGetFramebufferSize(w,&width,&height);
-            if(editMode) { if(!selectEditModeAt(x,y,height)) selectEditComponentAt(x,y,width,height); } else selectAt(x,y,width,height);updateTitle(w);
+            if(editMode) { if(!selectEditModeAt(x,y,height)) selectEditComponentAt(x,y,viewportWidth,viewportHeight); } else selectAt(x,y,width,height);updateTitle(w);
         }
     }
 }
