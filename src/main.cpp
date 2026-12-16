@@ -545,13 +545,15 @@ bool loopCutSelectedEdge(MeshObject& obj,int& selection) {
     if(selection<0||selection>=int(topo.edges.size()))return false;
     const EditEdge initial=topo.edges[size_t(selection)];
     if(edgeFaces(topo,initial.a,initial.b).size()!=2)return false;
-    std::vector<std::pair<int,int>> cutEdges;
+    std::vector<std::pair<int,int>> cutEdges,processedEdges;
     std::vector<bool> faceMarked(topo.faces.size(),false);
     std::vector<int> queueA{initial.a},queueB{initial.b};
     for(size_t q=0;q<queueA.size();++q) {
         int ea=queueA[q],eb=queueB[q];
-        if(std::any_of(cutEdges.begin(),cutEdges.end(),[&](const auto& e){return (e.first==ea&&e.second==eb)||(e.first==eb&&e.second==ea);}))continue;
-        cutEdges.push_back({ea,eb});
+        auto sameEdge=[&](const auto& e){return (e.first==ea&&e.second==eb)||(e.first==eb&&e.second==ea);};
+        if(std::any_of(processedEdges.begin(),processedEdges.end(),sameEdge))continue;
+        processedEdges.push_back({ea,eb});
+        if(!std::any_of(cutEdges.begin(),cutEdges.end(),sameEdge))cutEdges.push_back({ea,eb});
         const auto adjacent=edgeFaces(topo,ea,eb);
         if(adjacent.empty()||adjacent.size()>2)return false;
         for(size_t fi:adjacent) {
