@@ -421,7 +421,7 @@ bool extrudeSelectedFace(MeshObject& obj,int& selection) {
         result.faces.push_back({{chosen.vertices[i],chosen.vertices[next],cap[next],cap[i]}});
     }
     result.faces.push_back({cap});
-    rebuildMeshFromTopology(obj,result);selection=int(result.faces.size())-1;return true;
+    if(!validateTopology(result))return false;rebuildMeshFromTopology(obj,result);selection=int(result.faces.size())-1;return true;
 }
 bool insetSelectedFace(MeshObject& obj,int& selection) {
     EditTopology topo=buildEditTopology(obj);
@@ -444,7 +444,7 @@ bool insetSelectedFace(MeshObject& obj,int& selection) {
         result.faces.push_back({{chosen.vertices[i],chosen.vertices[next],inner[next],inner[i]}});
     }
     result.faces.push_back({inner});
-    rebuildMeshFromTopology(obj,result);selection=int(result.faces.size())-1;return true;
+    if(!validateTopology(result))return false;rebuildMeshFromTopology(obj,result);selection=int(result.faces.size())-1;return true;
 }
 bool mergeSelectedVertex(MeshObject& obj,int& selection) {
     if(selection<0)return false;
@@ -470,7 +470,7 @@ bool mergeSelectedVertex(MeshObject& obj,int& selection) {
         if(unique.size()>=3&&polygon.size()>=3)result.faces.push_back({polygon});
     }
     if(result.faces.empty())return false;
-    rebuildMeshFromTopology(obj,result);selection=target;return true;
+    if(!validateTopology(result))return false;rebuildMeshFromTopology(obj,result);selection=target;return true;
 }
 bool fillBoundaryFromSelectedEdge(MeshObject& obj,int& selection) {
     EditTopology topo=buildEditTopology(obj);
@@ -499,6 +499,7 @@ bool fillBoundaryFromSelectedEdge(MeshObject& obj,int& selection) {
     }
     if(current!=start||loop.size()<3)return false;
     EditTopology result=topo;result.faces.push_back({loop});
+    if(!validateTopology(result))return false;
     rebuildMeshFromTopology(obj,result);selection=-1;return true;
 }
 
@@ -507,25 +508,48 @@ bool subdivideSelectedFace(MeshObject& obj,int& selection) {
     EditTopology topo=buildEditTopology(obj);
     if(selection<0||selection>=int(topo.faces.size()))return false;
     const EditFace face=topo.faces[size_t(selection)];
+    if(face.vertices.size()<3)return false;
     Vec3 center{0,0,0};
     for(int v:face.vertices){const Vec3& p=topo.vertices[size_t(v)];center.x+=p.x;center.y+=p.y;center.z+=p.z;}
     const float inv=1.0f/float(face.vertices.size());
     center.x*=inv;center.y*=inv;center.z*=inv;
     EditTopology result;result.vertices=topo.vertices;
-    for(size_t i=0;i<topo.faces.size();++i)if(int(i)!=selection)result.faces.push_back(topo.faces[i]);
     const int centerIndex=int(result.vertices.size());result.vertices.push_back(center);
+    auto edgeKey=[](int a,int b){if(a>b)std::swap(a,b);return std::pair<int,int>{a,b};};
+    std::vector<std::pair<std::pair<int,int>,int>> midpointByEdge;
     std::vector<int> mids; mids.reserve(face.vertices.size());
     for(size_t i=0;i<face.vertices.size();++i) {
-        const Vec3& a=topo.vertices[size_t(face.vertices[i])];
-        const Vec3& b=topo.vertices[size_t(face.vertices[(i+1)%face.vertices.size()])];
-        result.vertices.push_back({(a.x+b.x)*.5f,(a.y+b.y)*.5f,(a.z+b.z)*.5f});
-        mids.push_back(int(result.vertices.size())-1);
+        const int a=face.vertices[i],b=face.vertices[(i+1)%face.vertices.size()];
+        const Vec3& p=topo.vertices[size_t(a)];const Vec3& q=topo.vertices[size_t(b)];
+        result.vertices.push_back({(p.x+q.x)*.5f,(p.y+q.y)*.5f,(p.z+q.z)*.5f});
+        const int mid=int(result.vertices.size())-1;
+        mids.push_back(mid);
+        midpointByEdge.push_back({edgeKey(a,b),mid});
     }
-    for(size_t i=0;i<face.vertices.size();++i) {
-        const size_t next=(i+1)%face.vertices.size();
-        result.faces.push_back({{face.vertices[i],mids[i],centerIndex,mids[(i+face.vertices.size()-1)%face.vertices.size()]}});
+    for(size_t fi=0;fi<topo.faces.size();++fi) {
+        if(int(fi)==selection) {
+            for(size_t i=0;i<face.vertices.size();++i) {
+                const size_t prev=(i+face.vertices.size()-1)%face.vertices.size();
+                result.faces.push_back({{face.vertices[i],mids[i],centerIndex,mids[prev]}});
+            }
+            continue;
+        }
+        std::vector<int> expanded;
+        const auto& adjacent=topo.faces[fi].vertices;
+        for(size_t i=0;i<adjacent.size();++i) {
+            const int a=adjacent[i],b=adjacent[(i+1)%adjacent.size()];
+            expanded.push_back(a);
+            const auto key=edgeKey(a,b);
+            for(const auto& entry:midpointByEdge) {
+                if(entry.first==key){expanded.push_back(entry.second);break;}
+            }
+        }
+        result.faces.push_back({expanded});
     }
-    rebuildMeshFromTopology(obj,result);selection=int(result.faces.size())-int(face.vertices.size());return true;
+    if(!validateTopology(result))return false;
+    rebuildMeshFromTopology(obj,result);
+    selection=int(topo.faces.size()-1);
+    return true;
 }
 int findEdge(const EditTopology& topo,int a,int b) {
     if(a>b)std::swap(a,b);
