@@ -1422,6 +1422,7 @@ void drawToolShelf(int width,int height) {
     const int vertexTools[8]={0,1,8,9,4,7,10,11};
     const int* kinds=objectTools;int count=11;
     if(appMode==AppMode::Edit)kinds=editTools;
+    else if(appMode==AppMode::Sculpt)count=2;
     else if(appMode==AppMode::WeightPaint){kinds=weightTools;count=8;}
     else if(appMode==AppMode::TexturePaint){kinds=textureTools;count=8;}
     else if(appMode==AppMode::VertexPaint){kinds=vertexTools;count=8;}
