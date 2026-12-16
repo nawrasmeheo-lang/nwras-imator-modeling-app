@@ -1363,7 +1363,7 @@ void drawOutliner(int width,int height) {
             drawText(left+14,rowY+2,label,1.02f,.90f,.85f,.72f);
         }
         if(!o.modifiers.empty())drawText(left+14,propTop+255+float(std::min<size_t>(o.modifiers.size(),5))*19.0f+5,
-            "CLICK ROW  CTRL +/- EDIT",.92f,.65f,.66f,.66f);
+            "CLICK ROW  CTRL +/-  [ ] SEGMENTS",.92f,.65f,.66f,.66f);
     }
     glEnable(GL_DEPTH_TEST);glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
 }
