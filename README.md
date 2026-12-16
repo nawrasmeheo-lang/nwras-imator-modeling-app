@@ -53,6 +53,21 @@ A lightweight native 3D modeling application designed for modest hardware.
 
 These are explicit current limits, not claims of full parity with Blender or other mature modeling tools.
 
+## Workspace modes (Stage 7 foundation)
+
+The viewport header now uses a compact Blender-style mode dropdown instead of a row of permanent mode buttons. The selector includes:
+
+- Object Mode
+- Edit Mode
+- Sculpt Mode
+- Weight Paint
+- Texture Paint
+- Vertex Paint
+
+The left tool shelf changes its icon set according to the active mode; Vertex / Edge / Face selection controls appear only in Edit Mode. The Tab shortcut continues to switch between Object and Edit Mode.
+
+This is the workspace and UI foundation only. Sculpt deformation, weight assignment, texture painting, and vertex-color painting are not implemented by this change; those tools will be added in their respective Stage 7 work. Object Mode and Edit Mode retain their existing modeling behavior.
+
 ## Modifier stack (Stage 6)
 
 Modifiers are evaluated non-destructively for viewport rendering; Edit Mode continues to operate on the original control mesh.
