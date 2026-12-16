@@ -1,27 +1,34 @@
 # Nwras Imator Modeling App
 
-A lightweight native 3D modeling application foundation designed for modest hardware.
+A lightweight native 3D modeling application designed for modest hardware.
 
 ## Current features
-- Native C++17 application with GLFW and OpenGL 2.1 compatibility rendering.
+- Native C++17 application using GLFW and OpenGL 2.1 compatibility rendering.
 - 3D viewport with grid, XYZ axes, orbit camera, and zoom.
 - Primitive creation: Cube, UV Sphere, Cylinder, and Plane.
-- Visible Outliner panel listing scene objects; click a row to select it.
-- Click near a mesh in the viewport to select it; selected objects are highlighted.
-- Duplicate and delete objects; selection can also be changed from the keyboard.
+- Visible Outliner panel; click an entry to select an object.
+- Click near an object in the viewport to select it.
+- Move, rotate, and uniform scale tools with on-screen gizmos.
+- Duplicate and delete objects.
 - No browser, Electron, or WebGL runtime.
 
 ## Controls
-- **Left mouse drag:** orbit the view.
-- **Left click on an object:** select the nearest object.
+- **Left mouse drag on empty viewport:** orbit the view.
+- **Left click on an object:** select it.
 - **Left click in the Outliner:** select that object.
+- **Drag a gizmo handle:** transform the selected object.
+- **G:** Move tool.
+- **R:** Rotate tool.
+- **S:** Scale tool.
 - **Mouse wheel:** zoom.
-- **R:** reset view.
+- **Home:** reset view.
 - **1 / 2 / 3 / 4:** add Cube / Sphere / Cylinder / Plane.
 - **Tab / Shift + Tab:** next / previous object.
 - **Ctrl + D:** duplicate selected object.
 - **Delete / Backspace:** delete selected object.
 - **Esc:** exit.
+
+The Move gizmo provides screen-oriented X/Y/Z handles. Rotate currently rotates around the object's Y axis; Scale is uniform. Transforming is performed by dragging the corresponding on-screen handle.
 
 ## Hardware target
 The viewport uses a conservative OpenGL compatibility path intended for older integrated graphics such as Intel HD Graphics 4000. Actual driver support varies by operating system.
