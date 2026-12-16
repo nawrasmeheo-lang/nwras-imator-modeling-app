@@ -1,30 +1,30 @@
 # Nwras Imator Modeling App
 
-A lightweight native 3D modeling application foundation designed to run on modest hardware.
+A lightweight native 3D modeling application foundation designed for modest hardware.
 
 ## Current features
-- Native C++17 application using GLFW and the OpenGL 2.1 compatibility renderer.
-- Interactive 3D viewport with grid, XYZ axes, orbit camera, and zoom.
-- Primitive mesh creation: Cube, UV Sphere, Cylinder, and Plane.
-- Basic object management: select next/previous object, duplicate, and delete.
-- Selected objects are highlighted; the window title shows the object count and selected object.
+- Native C++17 application with GLFW and OpenGL 2.1 compatibility rendering.
+- 3D viewport with grid, XYZ axes, orbit camera, and zoom.
+- Primitive creation: Cube, UV Sphere, Cylinder, and Plane.
+- Visible Outliner panel listing scene objects; click a row to select it.
+- Click near a mesh in the viewport to select it; selected objects are highlighted.
+- Duplicate and delete objects; selection can also be changed from the keyboard.
 - No browser, Electron, or WebGL runtime.
 
-## Viewport controls
+## Controls
 - **Left mouse drag:** orbit the view.
+- **Left click on an object:** select the nearest object.
+- **Left click in the Outliner:** select that object.
 - **Mouse wheel:** zoom.
-- **R:** reset the view.
+- **R:** reset view.
 - **1 / 2 / 3 / 4:** add Cube / Sphere / Cylinder / Plane.
-- **Tab:** select next object.
-- **Shift + Tab:** select previous object.
-- **Ctrl + D:** duplicate the selected object.
-- **Delete / Backspace:** delete the selected object.
+- **Tab / Shift + Tab:** next / previous object.
+- **Ctrl + D:** duplicate selected object.
+- **Delete / Backspace:** delete selected object.
 - **Esc:** exit.
 
-The object list is also printed to the application console whenever it changes.
-
 ## Hardware target
-The viewport intentionally uses a conservative OpenGL compatibility path suitable for older integrated graphics such as Intel HD Graphics 4000. Actual driver support varies by operating system.
+The viewport uses a conservative OpenGL compatibility path intended for older integrated graphics such as Intel HD Graphics 4000. Actual driver support varies by operating system.
 
 ## Build
 Requirements: CMake 3.20+, a C++17 compiler, OpenGL development headers, and internet access on the first configure (CMake downloads GLFW).
@@ -34,10 +34,10 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release
 ```
 
-On Debian/Ubuntu, install prerequisites with:
+On Debian/Ubuntu:
 ```sh
 sudo apt install build-essential cmake libgl1-mesa-dev xorg-dev
 ```
 
-## Planned architecture
-C++ owns geometry, viewport rendering, and performance-critical modeling operations. Python will be added as an optional scripting/tool layer after the native viewport foundation is stable.
+## Architecture
+C++ owns geometry, viewport rendering, and performance-critical modeling operations. Python is planned as an optional scripting/tool layer.
