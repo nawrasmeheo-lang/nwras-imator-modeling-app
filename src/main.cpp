@@ -592,8 +592,8 @@ bool selectEditComponentAt(double x,double y,int width,int height) {
     editSelection=hit;return hit>=0;
 }
 
-void drawViewportHeader(int width) {
-    glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,width,720,0,-1,1);
+void drawViewportHeader(int width,int height) {
+    glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,width,height,0,-1,1);
     glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();glDisable(GL_DEPTH_TEST);
     rect(0,0,float(width),34,.035f,.037f,.041f);
     drawText(14,12,"FILE   EDIT   VIEW   SELECT   MESH   TOOLS   MODIFIERS   HELP",1.35f,.72f,.74f,.77f);
@@ -622,8 +622,8 @@ void drawViewportHeader(int width) {
     }
     glEnable(GL_DEPTH_TEST);glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
 }
-void drawToolShelf(int height) {
-    glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,1100,height,0,-1,1);
+void drawToolShelf(int width,int height) {
+    glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,width,height,0,-1,1);
     glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();glDisable(GL_DEPTH_TEST);
     rect(5,122,43,float(height)-170,.045f,.047f,.051f);
     const char* tools[6]={"G","R","S","M","E","K"};
@@ -796,7 +796,7 @@ int main() {
         glMatrixMode(GL_PROJECTION);glLoadIdentity();perspective(45,float(width)/float(std::max(height,1)),.1f,100);
         glMatrixMode(GL_MODELVIEW);glLoadIdentity();glTranslatef(0,-.25f,-distance);glRotatef(pitch,1,0,0);glRotatef(yaw,0,1,0);
         drawGrid();for(size_t i=0;i<objects.size();++i)drawObject(objects[i],int(i)==selected);
-        drawOutliner(width,height);drawBrandFooter(width,height);drawTransformGizmo(width,height);drawEditComponents(width,height);drawViewportHeader(width);drawToolShelf(height);
+        drawOutliner(width,height);drawBrandFooter(width,height);drawTransformGizmo(width,height);drawEditComponents(width,height);drawViewportHeader(width,height);drawToolShelf(width,height);
         glfwSwapBuffers(window);glfwPollEvents();
     }
     glfwDestroyWindow(window);glfwTerminate();return 0;
