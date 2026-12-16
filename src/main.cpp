@@ -549,46 +549,16 @@ bool bevelSelectedEdge(MeshObject& obj,int& selection) {
     struct Adjacent { size_t face; int atA; int atB; };
     std::vector<Adjacent> adjacent;
     for(size_t fi=0;fi<topo.faces.size();++fi) {
+        int side=-1;
+        for(int k=0;k<2;++k)if(adjacent[size_t(k)].face==fi)side=k;
+        if(side<0){result.faces.push_back(topo.faces[fi]);continue;}
         const auto& v=topo.faces[fi].vertices;
+        const int ea=adjacent[size_t(side)].atA,eb=adjacent[size_t(side)].atB;
+        std::vector<int> trimmed;
         for(size_t i=0;i<v.size();++i) {
             int a=v[i],b=v[(i+1)%v.size()];
-            if((a==edge.a&&b==edge.b)||(a==edge.b&&b==edge.a)) {
-                adjacent.push_back({fi,a,b});break;
-            }
-        }
-    }
-    if(adjacent.size()!=2)return false;
-    constexpr float width=.18f;
-    EditTopology result;result.vertices=topo.vertices;
-    std::array<std::array<int,2>,2> cut{};
-    for(size_t side=0;side<2;++side) {
-        const auto& face=topo.faces[adjacent[side].face];
-        const auto& v=face.vertices;
-        size_t ia=0;
-        for(;ia<v.size();++ia)if(v[ia]==adjacent[side].atA&&v[(ia+1)%v.size()]==adjacent[side].atB)break;
-        if(ia==v.size())return false;
-        int a=v[ia],b=v[(ia+1)%v.size()];
-        int prev=v[(ia+v.size()-1)%v.size()],next=v[(ia+2)%v.size()];
-        const Vec3 pa=topo.vertices[size_t(a)],pb=topo.vertices[size_t(b)];
-        const Vec3 pp=topo.vertices[size_t(prev)],pn=topo.vertices[size_t(next)];
-        auto toward=[&](const Vec3& from,const Vec3& to) {
-            return Vec3{from.x+(to.x-from.x)*width,from.y+(to.y-from.y)*width,from.z+(to.z-from.z)*width};
-        };
-        result.vertices.push_back(toward(pa,pp));int ca=int(result.vertices.size())-1;
-        result.vertices.push_back(toward(pb,pn));int cb=int(result.vertices.size())-1;
-        cut[side]={{ca,cb}};
-    }
-    for(size_t fi=0;fi<topo.faces.size();++fi) {
-        bool isAdjacent=false;for(const auto& a:adjacent)if(a.face==fi)isAdjacent=true;
-        if(!isAdjacent){result.faces.push_back(topo.faces[fi]);continue;}
-        const auto& v=topo.faces[fi].vertices;std::vector<int> trimmed;
-        for(size_t i=0;i<v.size();++i) {
-            int a=v[i],b=v[(i+1)%v.size()];
-            if((a==adjacent[&topo.faces[fi]-topo.faces.data()].atA &&
-                b==adjacent[&topo.faces[fi]-topo.faces.data()].atB)) {
-                trimmed.push_back(cut[&topo.faces[fi]-topo.faces.data()][0]);
-                trimmed.push_back(cut[&topo.faces[fi]-topo.faces.data()][1]);
-                ++i;
+            if(a==ea&&b==eb) {
+                trimmed.push_back(cut[size_t(side)][0]);trimmed.push_back(cut[size_t(side)][1]);++i;
             } else trimmed.push_back(a);
         }
         result.faces.push_back({trimmed});
