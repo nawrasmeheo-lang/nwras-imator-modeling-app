@@ -68,7 +68,7 @@ The mode dropdown remains compact. Contextual controls and panels are shown for 
 
 ### Sculpt brushes (initial UI)
 
-The Sculpt Mode tool shelf now contains dedicated Draw and Smooth brush icons with a visible active selection. Clicking either entry changes the selected brush in the workspace. At this point this is brush selection and UI scaffolding only; mesh deformation and surface smoothing are not yet connected to pointer strokes.
+The Sculpt Mode tool shelf contains dedicated Draw, Smooth, Grab, and Inflate brush icons with a visible active selection. Clicking an entry changes the selected brush in the workspace. Grab and Inflate are UI selection scaffolding only at this stage; pointer-driven mesh deformation, surface smoothing, and brush radius/strength behavior are not yet connected.
 
 ## Workspace modes (Stage 7 foundation)
 
