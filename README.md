@@ -53,6 +53,19 @@ A lightweight native 3D modeling application designed for modest hardware.
 
 These are explicit current limits, not claims of full parity with Blender or other mature modeling tools.
 
+## Modifier stack (Stage 6)
+
+Modifiers are evaluated non-destructively for viewport rendering; Edit Mode continues to operate on the original control mesh.
+
+- **Ctrl + 1:** add Subdivision, or increase the last Subdivision modifier up to level 2.
+- **Ctrl + Alt + 1:** toggle the last Subdivision modifier on/off.
+- **Ctrl + Shift + 1:** remove the last Subdivision modifier.
+- **Ctrl + 2:** add a Solidify modifier (default thickness 0.1).
+- **Ctrl + Alt + 2:** toggle the last Solidify modifier on/off.
+- **Ctrl + Shift + 2:** remove the last Solidify modifier.
+
+The modifier list and enabled state are shown in the Outliner properties area. Modifiers are evaluated in stack order. The first pass is intentionally lightweight: Subdivision is limited to two levels for older integrated GPUs, and Solidify uses a fixed initial thickness. Interactive numeric modifier controls and project persistence are later work.
+
 ## Hardware target
 
 The viewport uses a conservative OpenGL compatibility path intended for older integrated graphics such as Intel HD Graphics 4000. Actual driver support varies by operating system.
