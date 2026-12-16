@@ -84,8 +84,11 @@ void updateTitle(GLFWwindow* w) {
     glfwSetWindowTitle(w,t.c_str());
 }
 void printObjects() {
-    std::cout<<"\nScene Objects ("<<objects.size()<<"):\n";
-    for(size_t i=0;i<objects.size();++i)std::cout<<(int(i)==selected?" > ":"   ")<<i+1<<". "<<objects[i].name<<"\n";
+    std::cout<<"
+Scene Objects ("<<objects.size()<<"):
+";
+    for(size_t i=0;i<objects.size();++i)std::cout<<(int(i)==selected?" > ":"   ")<<i+1<<". "<<objects[i].name<<"
+";
 }
 void addObject(GLFWwindow* w,MeshObject m) {
     m.position.x=float((int(objects.size())%3)-1)*2.8f;
@@ -238,7 +241,8 @@ void drawOutliner(int width,int height) {
     glEnable(GL_DEPTH_TEST);
     glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
 }
-void selectAt(double x,double y,int width,int height) {\n    if(editMode) return;
+void selectAt(double x,double y,int width,int height) {
+    if(editMode) return;
     const float panelLeft=float(width)-214.0f;
     if(x>=panelLeft) {
         int row=int((y-54.0)/29.0);
@@ -297,10 +301,15 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
     if(action!=GLFW_PRESS&&action!=GLFW_REPEAT)return;
     if(k==GLFW_KEY_ESCAPE)glfwSetWindowShouldClose(w,GLFW_TRUE);
     if(k==GLFW_KEY_HOME){yaw=-35;pitch=28;distance=9;}
-    if(k==GLFW_KEY_TAB && !(mods&GLFW_MOD_SHIFT)){editMode=!editMode;editSelection=-1;transformDragging=false;updateTitle(w);}\n    if(k==GLFW_KEY_V && editMode){editSelectionMode=EditSelectionMode::Vertex;editSelection=-1;}\n    if(k==GLFW_KEY_E && editMode){editSelectionMode=EditSelectionMode::Edge;editSelection=-1;}\n    if(k==GLFW_KEY_F && editMode){editSelectionMode=EditSelectionMode::Face;editSelection=-1;}\n    if(k==GLFW_KEY_G)activeTool=TransformTool::Move;
+    if(k==GLFW_KEY_TAB && !(mods&GLFW_MOD_SHIFT)){editMode=!editMode;editSelection=-1;transformDragging=false;updateTitle(w);}
+    if(k==GLFW_KEY_V && editMode){editSelectionMode=EditSelectionMode::Vertex;editSelection=-1;}
+    if(k==GLFW_KEY_E && editMode){editSelectionMode=EditSelectionMode::Edge;editSelection=-1;}
+    if(k==GLFW_KEY_F && editMode){editSelectionMode=EditSelectionMode::Face;editSelection=-1;}
+    if(k==GLFW_KEY_G)activeTool=TransformTool::Move;
     if(k==GLFW_KEY_R)activeTool=TransformTool::Rotate;
     if(k==GLFW_KEY_S)activeTool=TransformTool::Scale;
-    if(k==GLFW_KEY_M&&!objects.empty()){objects[size_t(selected)].mirrorX=!objects[size_t(selected)].mirrorX;updateTitle(w);std::cout<<(objects[size_t(selected)].mirrorX?"Mirror X enabled: ":"Mirror X disabled: ")<<objects[size_t(selected)].name<<"\\n";}
+    if(k==GLFW_KEY_M&&!objects.empty()){objects[size_t(selected)].mirrorX=!objects[size_t(selected)].mirrorX;updateTitle(w);std::cout<<(objects[size_t(selected)].mirrorX?"Mirror X enabled: ":"Mirror X disabled: ")<<objects[size_t(selected)].name<<"\
+";}
     if(k==GLFW_KEY_1)addObject(w,makeCube());
     if(k==GLFW_KEY_2)addObject(w,makeSphere());
     if(k==GLFW_KEY_3)addObject(w,makeCylinder());
@@ -317,10 +326,12 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
 }
 
 int main() {
-    if(!glfwInit()){std::cerr<<"Could not initialize GLFW. Check your graphics drivers.\n";return 1;}
+    if(!glfwInit()){std::cerr<<"Could not initialize GLFW. Check your graphics drivers.
+";return 1;}
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR,2);glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR,1);glfwWindowHint(GLFW_DEPTH_BITS,24);
     GLFWwindow* window=glfwCreateWindow(1100,720,"Nwras Imator | Modeling Viewport",nullptr,nullptr);
-    if(!window){std::cerr<<"Could not create an OpenGL window. OpenGL 2.1 or newer is required.\n";glfwTerminate();return 1;}
+    if(!window){std::cerr<<"Could not create an OpenGL window. OpenGL 2.1 or newer is required.
+";glfwTerminate();return 1;}
     glfwMakeContextCurrent(window);glfwSwapInterval(1);
     glfwSetFramebufferSizeCallback(window,framebufferSize);glfwSetMouseButtonCallback(window,mouseButton);
     glfwSetCursorPosCallback(window,cursorMove);glfwSetScrollCallback(window,scroll);glfwSetKeyCallback(window,key);
