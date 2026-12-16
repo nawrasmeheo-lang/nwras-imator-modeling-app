@@ -1428,7 +1428,7 @@ void drawOutliner(int width,int height) {
         for(int i=0;i<3;++i) {
             float yy=transformTop+77+float(i)*27;
             rect(tx+24,yy-4,220,23,.070f,.073f,.077f);
-            drawText(tx+35,yy,"XYZ"[i],1.12f,.84f,.85f,.87f);
+            drawText(tx+35,yy,std::string(1,"XYZ"[i]),1.12f,.84f,.85f,.87f);
             drawText(valueX,yy,std::to_string(vals[i]),1.12f,.94f,.95f,.96f);
             drawText(left+panelW-25,yy,"L",.95f,.62f,.64f,.66f);
         }
@@ -1436,7 +1436,7 @@ void drawOutliner(int width,int height) {
         for(int i=0;i<3;++i) {
             float yy=transformTop+178+float(i)*25;
             rect(tx+24,yy-4,220,23,.070f,.073f,.077f);
-            drawText(tx+35,yy,"XYZ"[i],1.12f,.84f,.85f,.87f);
+            drawText(tx+35,yy,std::string(1,"XYZ"[i]),1.12f,.84f,.85f,.87f);
             float v=i==1?o.rotationY:0.0f;
             drawText(valueX,yy,std::to_string(v),1.12f,.94f,.95f,.96f);
             drawText(left+panelW-25,yy,"L",.95f,.62f,.64f,.66f);
@@ -1445,7 +1445,7 @@ void drawOutliner(int width,int height) {
         for(int i=0;i<3;++i) {
             float yy=transformTop+281+float(i)*25;
             rect(tx+24,yy-4,220,23,.070f,.073f,.077f);
-            drawText(tx+35,yy,"XYZ"[i],1.12f,.84f,.85f,.87f);
+            drawText(tx+35,yy,std::string(1,"XYZ"[i]),1.12f,.84f,.85f,.87f);
             drawText(valueX,yy,std::to_string(o.scale),1.12f,.94f,.95f,.96f);
             drawText(left+panelW-25,yy,"L",.95f,.62f,.64f,.66f);
         }
