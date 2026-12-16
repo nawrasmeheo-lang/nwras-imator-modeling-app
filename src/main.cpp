@@ -1343,20 +1343,6 @@ void drawToolShelf(int width,int height) {
     }
     glEnable(GL_DEPTH_TEST);glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
 }
-void selectEditModeAt_UNUSED() {}
-void drawToolShelf(int width,int height) {
-    glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,width,height,0,-1,1);
-    glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();glDisable(GL_DEPTH_TEST);
-    rect(7,viewportY,76,float(height)-viewportY-55,.035f,.037f,.041f);
-    const char* tools[10]={"T","G","R","S","M","B","E","I","K","F"};
-    for(int i=0;i<10;++i) {
-        float y=float(viewportY)+12.0f+float(i)*47.0f;
-        bool active=(i==1&&activeTool==TransformTool::Move)||(i==2&&activeTool==TransformTool::Rotate)||(i==3&&activeTool==TransformTool::Scale);
-        rect(15,y,59,42,active?.20f:.075f,active?.14f:.078f,active?.035f:.09f);
-        drawText(37,y+15,tools[i],1.8f,active?1.0f:.82f,active?.78f:.84f,active?.25f:.88f);
-    }
-    glEnable(GL_DEPTH_TEST);glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
-}
 bool selectEditModeAt(double x,double y,int) {
     if(y<92||y>134||x<15||x>177)return false;
     const int index=int((x-17.0)/54.0);
@@ -1392,9 +1378,9 @@ void drawBrandFooter(int width,int height) {
 void drawOutliner(int width,int height) {
     const float panelW=380.0f,left=float(width)-panelW;
     const float outTop=viewportY;
-    const float outH=std::max(198.0f,float(height)*.235f);
+    const float outH=std::max(184.0f,float(height)*.220f);
     const float transformTop=outTop+outH+7.0f;
-    const float transformH=std::max(320.0f,float(height)*.385f);
+    const float transformH=std::max(315.0f,float(height)*.385f);
     const float propTop=transformTop+transformH+7.0f;
     const float propH=std::max(130.0f,float(height)-43.0f-propTop);
     glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,width,height,0,-1,1);
@@ -1446,18 +1432,18 @@ void drawOutliner(int width,int height) {
             drawText(valueX,yy,std::to_string(vals[i]),1.12f,.94f,.95f,.96f);
             drawText(left+panelW-25,yy,"L",.95f,.62f,.64f,.66f);
         }
-        drawText(tx,transformTop+166,"ROTATION:",1.12f,.78f,.80f,.82f);
+        drawText(tx,transformTop+157,"ROTATION:",1.12f,.78f,.80f,.82f);
         for(int i=0;i<3;++i) {
-            float yy=transformTop+187+float(i)*27;
+            float yy=transformTop+178+float(i)*25;
             rect(tx+24,yy-4,220,23,.070f,.073f,.077f);
             drawText(tx+35,yy,"XYZ"[i],1.12f,.84f,.85f,.87f);
             float v=i==1?o.rotationY:0.0f;
             drawText(valueX,yy,std::to_string(v),1.12f,.94f,.95f,.96f);
             drawText(left+panelW-25,yy,"L",.95f,.62f,.64f,.66f);
         }
-        drawText(tx,transformTop+276,"SCALE:",1.12f,.78f,.80f,.82f);
+        drawText(tx,transformTop+260,"SCALE:",1.12f,.78f,.80f,.82f);
         for(int i=0;i<3;++i) {
-            float yy=transformTop+297+float(i)*27;
+            float yy=transformTop+281+float(i)*25;
             rect(tx+24,yy-4,220,23,.070f,.073f,.077f);
             drawText(tx+35,yy,"XYZ"[i],1.12f,.84f,.85f,.87f);
             drawText(valueX,yy,std::to_string(o.scale),1.12f,.94f,.95f,.96f);
