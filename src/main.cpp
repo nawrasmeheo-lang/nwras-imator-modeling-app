@@ -56,8 +56,29 @@ void drawGrid() {
     glColor3f(.25f,.48f,.95f); glVertex3f(0,.01f,0); glVertex3f(0,.01f,3);
     glEnd();
 }
-void triangle(MeshObject& m,Vec3 a,Vec3 b,Vec3 c) { m.triangles.push_back(a);m.triangles.push_back(b);m.triangles.push_back(c); }
-void quad(MeshObject& m,Vec3 a,Vec3 b,Vec3 c,Vec3 d) { triangle(m,a,b,c);triangle(m,a,c,d); }
+int meshVertex(MeshObject& m,const Vec3& p) {
+    for(size_t i=0;i<m.topology.vertices.size();++i) {
+        const Vec3& q=m.topology.vertices[i];
+        if(std::abs(p.x-q.x)<0.0001f&&std::abs(p.y-q.y)<0.0001f&&std::abs(p.z-q.z)<0.0001f)return int(i);
+    }
+    m.topology.vertices.push_back(p);
+    return int(m.topology.vertices.size())-1;
+}
+void polygon(MeshObject& m,const std::vector<Vec3>& points) {
+    if(points.size()<3)return;
+    EditFace face;
+    for(const Vec3& p:points)face.vertices.push_back(meshVertex(m,p));
+    m.topology.faces.push_back(face);
+    const Vec3& a=points[0];
+    for(size_t i=1;i+1<points.size();++i) {
+        m.triangles.push_back(a);
+        m.triangles.push_back(points[i]);
+        m.triangles.push_back(points[i+1]);
+    }
+    m.topologyInitialized=true;
+}
+void triangle(MeshObject& m,Vec3 a,Vec3 b,Vec3 c) { polygon(m,{a,b,c}); }
+void quad(MeshObject& m,Vec3 a,Vec3 b,Vec3 c,Vec3 d) { polygon(m,{a,b,c,d}); }
 MeshObject makeCube() {
     MeshObject m;m.name="Cube";float s=1;
     quad(m,{-s,-s,s},{s,-s,s},{s,s,s},{-s,s,s});
