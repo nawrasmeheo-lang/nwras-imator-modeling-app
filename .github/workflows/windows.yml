@@ -1,0 +1,48 @@
+name: Windows 10 x64 build
+
+on:
+  push:
+    branches: [modifier-stack]
+  pull_request:
+    branches: [modifier-stack]
+  workflow_dispatch:
+
+jobs:
+  windows-x64:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure x64 Release build
+        run: cmake -S . -B build -A x64 -DCMAKE_BUILD_TYPE=Release -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+
+      - name: Build application
+        run: cmake --build build --config Release --parallel 2
+
+      - name: Run topology and sculpt self-tests
+        shell: pwsh
+        run: .\build\Release\nwras-imator.exe --self-test
+
+      - name: Package Windows application
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path package | Out-Null
+          Copy-Item build\Release\nwras-imator.exe package\
+          Copy-Item README.md package\
+          Set-Content -Path package\RUN.txt -Value @(
+            "Nwras Imator Modeling App - Windows x64",
+            "",
+            "Run nwras-imator.exe on Windows 10/11 64-bit.",
+            "If Windows SmartScreen displays a warning, only run the file if you trust the build source.",
+            "This is an unsigned test build."
+          )
+          Compress-Archive -Path package\* -DestinationPath Nwras-Imator-Modeling-App-Windows-x64.zip -Force
+
+      - name: Upload Windows x64 package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nwras-Imator-Modeling-App-Windows-x64
+          path: Nwras-Imator-Modeling-App-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 30
