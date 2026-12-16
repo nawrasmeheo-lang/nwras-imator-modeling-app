@@ -52,11 +52,11 @@ sudo apt install build-essential cmake libgl1-mesa-dev xorg-dev
 C++ owns geometry, viewport rendering, and performance-critical modeling operations. Python is planned as an optional scripting/tool layer.
 
 
-### Edit Mode (initial foundation)\n- Press `Tab` to enter or leave Edit Mode.\n- Press `V`, `E`, or `F` to switch the active component-selection mode.\n- This commit establishes the mode state and viewport indicator; mesh-component picking and topology operations are still under development.\n\n### Mirror
+### Mirror
 - Press `M` to toggle a live, non-destructive mirror across the object's local X axis.
 - The mirrored half follows the object's transforms and is included in the selection outline.
 
 
-### Edit Mode selection
+### Edit Mode component selection
 
-Press `Tab` to enter Edit Mode. Three visible buttons on the left edge of the viewport switch between `VERTEX`, `EDGE`, and `FACE` selection; the active mode is highlighted. Keyboard shortcuts `V`, `E`, and `F` remain available.
+Press `Tab` to enter Edit Mode. The three visible buttons on the left edge of the viewport switch between `VERTEX`, `EDGE`, and `FACE`; the active mode is highlighted. Click a visible mesh component to select it: vertices are shown as cyan points, edges as cyan lines, and the selected component is highlighted in gold. Face picking uses the projected centre of each triangle in the current triangulated mesh. Keyboard shortcuts `V`, `E`, and `F` remain available. Topology editing operations such as Extrude, Inset, Merge, and Fill are not implemented yet.
