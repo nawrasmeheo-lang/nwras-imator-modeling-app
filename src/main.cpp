@@ -548,7 +548,8 @@ bool subdivideSelectedFace(MeshObject& obj,int& selection) {
     }
     if(!validateTopology(result))return false;
     rebuildMeshFromTopology(obj,result);
-    selection=int(topo.faces.size()-1);
+    // The first replacement face occupies the original selected face slot.
+    // Keep it selected so the user can immediately continue editing.
     return true;
 }
 int findEdge(const EditTopology& topo,int a,int b) {
