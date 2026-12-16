@@ -10,12 +10,20 @@
 namespace {
 constexpr float PI=3.14159265358979323846f;
 struct Vec3 { float x,y,z; };
-struct MeshObject { std::string name; std::vector<Vec3> triangles; Vec3 position{0,1,0}; };
+struct MeshObject { std::string name; std::vector<Vec3> triangles; Vec3 position{0,1,0}; float rotationY=0.0f; float scale=1.0f; };
 std::vector<MeshObject> objects;
 int selected=0;
 float yaw=-35.0f,pitch=28.0f,distance=9.0f;
 double lastX=0,lastY=0,pressX=0,pressY=0;
 bool dragging=false;
+enum class TransformTool { Move, Rotate, Scale };
+TransformTool activeTool=TransformTool::Move;
+bool transformDragging=false;
+int transformAxis=0;
+double transformStartX=0,transformStartY=0;
+Vec3 transformStartPosition{0,0,0};
+float transformStartRotation=0,transformStartScale=1;
+int viewportWidth=1100,viewportHeight=720;
 
 void perspective(float fov,float aspect,float nearPlane,float farPlane) {
     float top=nearPlane*std::tan(fov*PI/360.0f),right=top*aspect;
@@ -81,7 +89,7 @@ void addObject(GLFWwindow* w,MeshObject m) {
     objects.push_back(std::move(m));selected=int(objects.size())-1;updateTitle(w);printObjects();
 }
 void drawObject(const MeshObject& m,bool active) {
-    glPushMatrix();glTranslatef(m.position.x,m.position.y,m.position.z);
+    glPushMatrix();glTranslatef(m.position.x,m.position.y,m.position.z);glRotatef(m.rotationY,0,1,0);glScalef(m.scale,m.scale,m.scale);
     glColor3f(active?1.0f:.30f,active?.66f:.53f,active?.20f:.82f);
     glBegin(GL_TRIANGLES);for(const Vec3& v:m.triangles)glVertex3f(v.x,v.y,v.z);glEnd();
     if(active) {
@@ -137,6 +145,56 @@ void drawText(float x,float y,const std::string& s,float scale,float r,float g,f
         x+=6*scale;
     }
 }
+void projectObject(const Vec3& p,float& sx,float& sy,int width,int height) {
+    const float aspect=float(width)/float(std::max(height,1));
+    const float f=1.0f/std::tan(45.0f*PI/360.0f);
+    const float yr=yaw*PI/180.0f,pr=pitch*PI/180.0f;
+    float x1=std::cos(yr)*p.x+std::sin(yr)*p.z;
+    float z1=-std::sin(yr)*p.x+std::cos(yr)*p.z;
+    float y1=std::cos(pr)*p.y-std::sin(pr)*z1-0.25f;
+    float z2=std::sin(pr)*p.y+std::cos(pr)*z1-distance;
+    if(z2>=-0.1f){sx=-1000;sy=-1000;return;}
+    sx=float(width)*.5f+(f/aspect*x1/(-z2))*float(width)*.5f;
+    sy=float(height)*.5f-(f*y1/(-z2))*float(height)*.5f;
+}
+void drawTransformGizmo(int width,int height) {
+    if(selected<0||selected>=int(objects.size()))return;
+    float cx,cy;projectObject(objects[size_t(selected)].position,cx,cy,width,height);
+    if(cx<0||cx>width-214||cy<0||cy>height)return;
+    glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,width,height,0,-1,1);
+    glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();glDisable(GL_DEPTH_TEST);
+    if(activeTool==TransformTool::Rotate) {
+        glLineWidth(2.2f);glColor3f(.95f,.72f,.25f);glBegin(GL_LINE_LOOP);
+        for(int i=0;i<48;++i){float a=2*PI*float(i)/48;glVertex2f(cx+38*std::cos(a),cy+38*std::sin(a));}
+        glEnd();
+    } else {
+        glLineWidth(3.0f);glBegin(GL_LINES);
+        if(activeTool==TransformTool::Move)glColor3f(.95f,.25f,.25f);else glColor3f(.95f,.25f,.25f);
+        glVertex2f(cx,cy);glVertex2f(cx+58,cy);
+        glColor3f(.25f,.85f,.38f);glVertex2f(cx,cy);glVertex2f(cx,cy-58);
+        glColor3f(.25f,.52f,.98f);glVertex2f(cx,cy);glVertex2f(cx-42,cy+42);
+        glEnd();
+        glPointSize(8);glBegin(GL_POINTS);
+        glColor3f(.95f,.25f,.25f);glVertex2f(cx+58,cy);
+        glColor3f(.25f,.85f,.38f);glVertex2f(cx,cy-58);
+        glColor3f(.25f,.52f,.98f);glVertex2f(cx-42,cy+42);
+        glEnd();
+    }
+    const char* label=activeTool==TransformTool::Move?"MOVE":activeTool==TransformTool::Rotate?"ROTATE":"SCALE";
+    drawText(cx+12,cy+12,label,1.35f,.95f,.90f,.65f);
+    glEnable(GL_DEPTH_TEST);glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
+}
+int gizmoHit(double x,double y,int width,int height) {
+    if(selected<0||selected>=int(objects.size()))return 0;
+    float cx,cy;projectObject(objects[size_t(selected)].position,cx,cy,width,height);
+    if(activeTool==TransformTool::Rotate) {
+        double d=std::hypot(x-cx,y-cy);return d>29&&d<48?4:0;
+    }
+    if(std::abs(y-cy)<9&&x>cx+24&&x<cx+72)return 1;
+    if(std::abs(x-cx)<9&&y<cy-24&&y>cy-72)return 2;
+    if(std::abs((x-cx)+(y-cy))<13&&x<cx-15&&x>cx-58&&y>cy+15&&y<cy+58)return 3;
+    return 0;
+}
 void drawOutliner(int width,int height) {
     const float panelW=214.0f, left=float(width)-panelW;
     glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,width,height,0,-1,1);
@@ -171,14 +229,8 @@ void selectAt(double x,double y,int width,int height) {
     const float yr=yaw*PI/180.0f,pr=pitch*PI/180.0f;
     double best=48.0*48.0;int hit=-1;
     for(size_t i=0;i<objects.size();++i) {
-        const Vec3 p=objects[i].position;
-        float x1=std::cos(yr)*p.x+std::sin(yr)*p.z;
-        float z1=-std::sin(yr)*p.x+std::cos(yr)*p.z;
-        float y1=std::cos(pr)*p.y-std::sin(pr)*z1-0.25f;
-        float z2=std::sin(pr)*p.y+std::cos(pr)*z1-distance;
-        if(z2>=-0.1f)continue;
-        float sx=float(width)*.5f+(f/aspect*x1/(-z2))*float(width)*.5f;
-        float sy=float(height)*.5f-(f*y1/(-z2))*float(height)*.5f;
+        float sx,sy;projectObject(objects[i].position,sx,sy,width,height);
+        if(sx<0)continue;
         double dx=x-sx,dy=y-sy,d2=dx*dx+dy*dy;
         if(d2<best){best=d2;hit=int(i);}
     }
@@ -187,16 +239,38 @@ void selectAt(double x,double y,int width,int height) {
 void framebufferSize(GLFWwindow*,int w,int h){glViewport(0,0,w,std::max(h,1));}
 void mouseButton(GLFWwindow* w,int button,int action,int) {
     if(button!=GLFW_MOUSE_BUTTON_LEFT)return;
-    if(action==GLFW_PRESS){dragging=true;glfwGetCursorPos(w,&lastX,&lastY);pressX=lastX;pressY=lastY;}
+    if(action==GLFW_PRESS){
+        glfwGetCursorPos(w,&lastX,&lastY);pressX=lastX;pressY=lastY;
+        int width,height;glfwGetFramebufferSize(w,&width,&height);
+        int hit=gizmoHit(lastX,lastY,width,height);
+        if(hit&&selected>=0&&selected<int(objects.size())) {
+            transformDragging=true;transformAxis=hit;transformStartX=lastX;transformStartY=lastY;
+            auto& obj=objects[size_t(selected)];transformStartPosition=obj.position;
+            transformStartRotation=obj.rotationY;transformStartScale=obj.scale;dragging=false;
+        } else {dragging=true;transformDragging=false;}
+    }
     else if(action==GLFW_RELEASE) {
-        dragging=false;double x,y;glfwGetCursorPos(w,&x,&y);
+        dragging=false;transformDragging=false;double x,y;glfwGetCursorPos(w,&x,&y);
         if(std::abs(x-pressX)<5&&std::abs(y-pressY)<5) {
             int width,height;glfwGetFramebufferSize(w,&width,&height);
             selectAt(x,y,width,height);updateTitle(w);
         }
     }
 }
-void cursorMove(GLFWwindow*,double x,double y) {
+void cursorMove(GLFWwindow* w,double x,double y) {
+    if(transformDragging&&selected>=0&&selected<int(objects.size())) {
+        auto& obj=objects[size_t(selected)];float dx=float(x-transformStartX),dy=float(y-transformStartY);
+        if(activeTool==TransformTool::Move) {
+            if(transformAxis==1)obj.position.x=transformStartPosition.x+dx*.015f;
+            if(transformAxis==2)obj.position.y=transformStartPosition.y-dy*.015f;
+            if(transformAxis==3)obj.position.z=transformStartPosition.z+(dx-dy)*.0106f;
+        } else if(activeTool==TransformTool::Rotate) obj.rotationY=transformStartRotation+dx*1.0f;
+        else {
+            float delta=transformAxis==1?dx:transformAxis==2?-dy:(dx-dy)*.707f;
+            obj.scale=std::clamp(transformStartScale+delta*.01f,.05f,10.0f);
+        }
+        updateTitle(w);return;
+    }
     if(!dragging)return;
     yaw+=float(x-lastX)*.45f;pitch=std::clamp(pitch+float(y-lastY)*.35f,-85.0f,85.0f);lastX=x;lastY=y;
 }
@@ -204,7 +278,10 @@ void scroll(GLFWwindow*,double,double y){distance=std::clamp(distance-float(y)*.
 void key(GLFWwindow* w,int k,int,int action,int mods) {
     if(action!=GLFW_PRESS&&action!=GLFW_REPEAT)return;
     if(k==GLFW_KEY_ESCAPE)glfwSetWindowShouldClose(w,GLFW_TRUE);
-    if(k==GLFW_KEY_R){yaw=-35;pitch=28;distance=9;}
+    if(k==GLFW_KEY_HOME){yaw=-35;pitch=28;distance=9;}
+    if(k==GLFW_KEY_G)activeTool=TransformTool::Move;
+    if(k==GLFW_KEY_R)activeTool=TransformTool::Rotate;
+    if(k==GLFW_KEY_S)activeTool=TransformTool::Scale;
     if(k==GLFW_KEY_1)addObject(w,makeCube());
     if(k==GLFW_KEY_2)addObject(w,makeSphere());
     if(k==GLFW_KEY_3)addObject(w,makeCylinder());
@@ -235,7 +312,7 @@ int main() {
         glMatrixMode(GL_PROJECTION);glLoadIdentity();perspective(45,float(width)/float(std::max(height,1)),.1f,100);
         glMatrixMode(GL_MODELVIEW);glLoadIdentity();glTranslatef(0,-.25f,-distance);glRotatef(pitch,1,0,0);glRotatef(yaw,0,1,0);
         drawGrid();for(size_t i=0;i<objects.size();++i)drawObject(objects[i],int(i)==selected);
-        drawOutliner(width,height);
+        drawOutliner(width,height);drawTransformGizmo(width,height);
         glfwSwapBuffers(window);glfwPollEvents();
     }
     glfwDestroyWindow(window);glfwTerminate();return 0;
