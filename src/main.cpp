@@ -689,7 +689,8 @@ EditTopology subdivideTopologyOnce(const EditTopology& source) {
 }
 EditTopology mirrorTopologyX(const EditTopology& source) {
     if(source.faces.empty())return source;
-    EditTopology out=source;
+    EditTopology out;
+    out.vertices=source.vertices;
     std::vector<int> mirrored(source.vertices.size(),-1);
     for(size_t i=0;i<source.vertices.size();++i) {
         const Vec3& p=source.vertices[i];
@@ -700,13 +701,15 @@ EditTopology mirrorTopologyX(const EditTopology& source) {
         }
     }
     for(const auto& face:source.faces) {
-        std::vector<int> reflected;reflected.reserve(face.vertices.size());
         bool liesOnMirrorPlane=true;
         for(int index:face.vertices) {
             if(index<0||index>=int(mirrored.size()))return source;
             if(std::abs(source.vertices[size_t(index)].x)>=1e-5f)liesOnMirrorPlane=false;
         }
+        // The center cap is an internal face after mirroring; remove it from both halves.
         if(liesOnMirrorPlane)continue;
+        out.faces.push_back(face);
+        std::vector<int> reflected;reflected.reserve(face.vertices.size());
         for(auto it=face.vertices.rbegin();it!=face.vertices.rend();++it)
             reflected.push_back(mirrored[size_t(*it)]);
         out.faces.push_back({reflected});
@@ -1716,7 +1719,71 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
 }
 }
 
-int main() {
+int runModifierSelfTests() {
+    int failures=0;
+    auto check=[&](bool ok,const char* name) {
+        std::cout<<(ok?"[PASS] ":"[FAIL] ")<<name<<"\\n";
+        if(!ok)++failures;
+    };
+
+    MeshObject cube=makeCube();
+    const EditTopology cubeTopo=buildEditTopology(cube);
+    check(validateTopology(cubeTopo)&&cubeTopo.faces.size()==6&&cubeTopo.edges.size()==12,
+          "closed cube source topology");
+
+    const EditTopology subdivided=subdivideTopologyOnce(cubeTopo);
+    check(validateTopology(subdivided)&&subdivided.faces.size()==24,
+          "Catmull-Clark subdivision preserves valid quad topology");
+
+    MeshObject plane=makePlane();
+    const EditTopology planeTopo=buildEditTopology(plane);
+    const EditTopology thick=solidifyTopology(planeTopo,0.1f);
+    check(validateTopology(thick)&&thick.faces.size()==6,
+          "Solidify closes an open quad surface");
+
+    MeshObject half=makeCube();
+    for(auto& vertex:half.topology.vertices)vertex.x+=1.0f;
+    rebuildTopologyEdges(half.topology);
+    half.topologyInitialized=true;
+    const EditTopology mirrored=mirrorTopologyX(buildEditTopology(half));
+    bool hasCenterCap=false;
+    for(const auto& face:mirrored.faces) {
+        bool onPlane=true;
+        for(int v:face.vertices)if(std::abs(mirrored.vertices[size_t(v)].x)>1e-5f)onPlane=false;
+        if(onPlane)hasCenterCap=true;
+    }
+    check(validateTopology(mirrored)&&mirrored.faces.size()==10&&!hasCenterCap,
+          "Mirror welds the seam and removes the internal center cap");
+
+    const EditTopology beveled=bevelTopologyAll(cubeTopo,0.1f,2);
+    check(validateTopology(beveled)&&!beveled.faces.empty(),
+          "Bevel modifier always returns valid topology");
+
+    MeshObject stackA=makePlane();
+    MeshModifier sub;sub.type=ModifierType::Subdivision;sub.levels=1;
+    MeshModifier solid;solid.type=ModifierType::Solidify;solid.thickness=0.1f;
+    stackA.modifiers={sub,solid};
+    const auto& evaluatedA=evaluatedMeshTriangles(stackA);
+    check(!evaluatedA.empty()&&evaluatedA.size()%3==0,
+          "Subdivision then Solidify evaluates to triangles");
+
+    MeshObject stackB=makePlane();
+    stackB.modifiers={solid,sub};
+    const auto& evaluatedB=evaluatedMeshTriangles(stackB);
+    check(!evaluatedB.empty()&&evaluatedB.size()%3==0,
+          "Solidify then Subdivision evaluates to triangles");
+
+    MeshObject sphere=makeSphere();
+    MeshObject cylinder=makeCylinder();
+    check(validateTopology(buildEditTopology(sphere))&&validateTopology(buildEditTopology(cylinder)),
+          "sphere and cylinder primitive topology");
+
+    std::cout<<"Modifier self-tests: "<<(8-failures)<<"/8 passed\\n";
+    return failures==0?0:1;
+}
+
+int main(int argc,char** argv) {
+    if(argc>1&&std::string(argv[1])=="--self-test")return runModifierSelfTests();
     if(!glfwInit()){std::cerr<<"Could not initialize GLFW. Check your graphics drivers.\n";return 1;}
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR,2);glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR,1);glfwWindowHint(GLFW_DEPTH_BITS,24);
     GLFWwindow* window=glfwCreateWindow(1400,850,"Nwras Imator Modeling App",nullptr,nullptr);
