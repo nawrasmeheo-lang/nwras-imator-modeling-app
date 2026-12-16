@@ -14,7 +14,7 @@ struct Vec3 { float x,y,z; };
 struct EditEdge { int a,b; };
 struct EditFace { std::vector<int> vertices; };
 struct EditTopology { std::vector<Vec3> vertices; std::vector<EditEdge> edges; std::vector<EditFace> faces; };
-enum class ModifierType { Subdivision, Solidify };
+enum class ModifierType { Subdivision, Solidify, Mirror };
 struct MeshModifier {
     ModifierType type=ModifierType::Subdivision;
     bool enabled=true;
@@ -684,6 +684,31 @@ EditTopology subdivideTopologyOnce(const EditTopology& source) {
     rebuildTopologyEdges(out);
     return out;
 }
+EditTopology mirrorTopologyX(const EditTopology& source) {
+    if(source.faces.empty())return source;
+    EditTopology out=source;
+    std::vector<int> mirrored(source.vertices.size(),-1);
+    for(size_t i=0;i<source.vertices.size();++i) {
+        const Vec3& p=source.vertices[i];
+        if(std::abs(p.x)<1e-5f)mirrored[i]=int(i);
+        else {
+            mirrored[i]=int(out.vertices.size());
+            out.vertices.push_back({-p.x,p.y,p.z});
+        }
+    }
+    for(const auto& face:source.faces) {
+        std::vector<int> reflected;reflected.reserve(face.vertices.size());
+        for(auto it=face.vertices.rbegin();it!=face.vertices.rend();++it) {
+            if(*it<0||*it>=int(mirrored.size()))return source;
+            reflected.push_back(mirrored[size_t(*it)]);
+        }
+        bool duplicate=reflected==face.vertices;
+        if(!duplicate)out.faces.push_back({reflected});
+    }
+    if(!validateTopology(out))return source;
+    rebuildTopologyEdges(out);
+    return out;
+}
 EditTopology solidifyTopology(const EditTopology& source,float thickness) {
     if(source.faces.empty()||std::abs(thickness)<1e-6f)return source;
     std::vector<Vec3> normals(source.vertices.size(),{0,0,0});
@@ -722,6 +747,8 @@ const std::vector<Vec3>& evaluatedMeshTriangles(const MeshObject& obj) {
             for(int i=0;i<levels;++i)evaluated=subdivideTopologyOnce(evaluated);
         } else if(modifier.type==ModifierType::Solidify) {
             evaluated=solidifyTopology(evaluated,modifier.thickness);
+        } else if(modifier.type==ModifierType::Mirror) {
+            evaluated=mirrorTopologyX(evaluated);
         }
     }
     obj.evaluatedTriangles.clear();
@@ -1304,9 +1331,10 @@ void drawOutliner(int width,int height) {
             if(int(mi)==modifierSelection)rect(left+8,rowY-3,panelW-16,18,.22f,.15f,.035f);
             const std::string label=std::string(int(mi)==modifierSelection?"> ":"  ")+
                 (mod.enabled?"[ON] ":"[OFF] ")+
-                (mod.type==ModifierType::Subdivision?"SUBDIV ":"SOLIDIFY ")+
+                (mod.type==ModifierType::Subdivision?"SUBDIV ":
+                 mod.type==ModifierType::Solidify?"SOLIDIFY ":"MIRROR X")+
                 (mod.type==ModifierType::Subdivision?"LVL "+std::to_string(mod.levels):
-                 "TH "+std::to_string(mod.thickness));
+                 mod.type==ModifierType::Solidify?"TH "+std::to_string(mod.thickness):"");
             drawText(left+14,rowY+2,label,1.02f,.90f,.85f,.72f);
         }
         if(!o.modifiers.empty())drawText(left+14,propTop+255+float(std::min<size_t>(o.modifiers.size(),5))*19.0f+5,
@@ -1427,9 +1455,10 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
         return;
     }
     if(selected>=0&&selected<int(objects.size())&&(mods&GLFW_MOD_CONTROL)&&
-       (k==GLFW_KEY_1||k==GLFW_KEY_2)) {
+       (k==GLFW_KEY_1||k==GLFW_KEY_2||k==GLFW_KEY_3)) {
         auto& stack=objects[size_t(selected)].modifiers;
-        const ModifierType type=k==GLFW_KEY_1?ModifierType::Subdivision:ModifierType::Solidify;
+        const ModifierType type=k==GLFW_KEY_1?ModifierType::Subdivision:
+            k==GLFW_KEY_2?ModifierType::Solidify:ModifierType::Mirror;
         if(mods&GLFW_MOD_SHIFT) {
             for(auto it=stack.end();it!=stack.begin();) {
                 --it;if(it->type==type){stack.erase(it);break;}
@@ -1440,8 +1469,11 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
             auto it=std::find_if(stack.rbegin(),stack.rend(),[](const MeshModifier& m){return m.type==ModifierType::Subdivision;});
             if(it==stack.rend())stack.push_back({ModifierType::Subdivision,true,1,.1f});
             else it->levels=std::min(it->levels+1,2);
-        } else {
+        } else if(type==ModifierType::Solidify) {
             stack.push_back({ModifierType::Solidify,true,1,.1f});
+        } else {
+            const bool exists=std::any_of(stack.begin(),stack.end(),[](const MeshModifier& m){return m.type==ModifierType::Mirror;});
+            if(!exists)stack.push_back({ModifierType::Mirror,true,1,.1f});
         }
         modifierSelection=stack.empty()?-1:int(stack.size())-1;
         objects[size_t(selected)].evaluationDirty=true;
