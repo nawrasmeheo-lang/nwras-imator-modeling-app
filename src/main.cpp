@@ -10,7 +10,7 @@
 namespace {
 constexpr float PI=3.14159265358979323846f;
 struct Vec3 { float x,y,z; };
-struct MeshObject { std::string name; std::vector<Vec3> triangles; Vec3 position{0,1,0}; float rotationY=0.0f; float scale=1.0f; };
+struct MeshObject { std::string name; std::vector<Vec3> triangles; Vec3 position{0,1,0}; float rotationY=0.0f; float scale=1.0f; bool mirrorX=false; };
 std::vector<MeshObject> objects;
 int selected=0;
 float yaw=-35.0f,pitch=28.0f,distance=9.0f;
@@ -90,17 +90,23 @@ void addObject(GLFWwindow* w,MeshObject m) {
 }
 void drawObject(const MeshObject& m,bool active) {
     glPushMatrix();glTranslatef(m.position.x,m.position.y,m.position.z);glRotatef(m.rotationY,0,1,0);glScalef(m.scale,m.scale,m.scale);
-    glColor3f(active?1.0f:.30f,active?.66f:.53f,active?.20f:.82f);
-    glBegin(GL_TRIANGLES);for(const Vec3& v:m.triangles)glVertex3f(v.x,v.y,v.z);glEnd();
-    if(active) {
-        glDisable(GL_DEPTH_TEST);glColor3f(1,.78f,.28f);glLineWidth(1.5f);glBegin(GL_LINES);
-        for(size_t i=0;i+2<m.triangles.size();i+=3) {
-            Vec3 a=m.triangles[i],b=m.triangles[i+1],c=m.triangles[i+2];
-            glVertex3f(a.x,a.y,a.z);glVertex3f(b.x,b.y,b.z);
-            glVertex3f(b.x,b.y,b.z);glVertex3f(c.x,c.y,c.z);
-            glVertex3f(c.x,c.y,c.z);glVertex3f(a.x,a.y,a.z);
-        }glEnd();glEnable(GL_DEPTH_TEST);
-    }glPopMatrix();
+    auto drawHalf=[&](float mirror) {
+        glPushMatrix();if(mirror<0)glScalef(-1,1,1);
+        glColor3f(active?1.0f:.30f,active?.66f:.53f,active?.20f:.82f);
+        glBegin(GL_TRIANGLES);for(const Vec3& v:m.triangles)glVertex3f(v.x,v.y,v.z);glEnd();
+        if(active) {
+            glDisable(GL_DEPTH_TEST);glColor3f(1,.78f,.28f);glLineWidth(1.5f);glBegin(GL_LINES);
+            for(size_t i=0;i+2<m.triangles.size();i+=3) {
+                Vec3 a=m.triangles[i],b=m.triangles[i+1],c=m.triangles[i+2];
+                glVertex3f(a.x,a.y,a.z);glVertex3f(b.x,b.y,b.z);
+                glVertex3f(b.x,b.y,b.z);glVertex3f(c.x,c.y,c.z);
+                glVertex3f(c.x,c.y,c.z);glVertex3f(a.x,a.y,a.z);
+            }glEnd();glEnable(GL_DEPTH_TEST);
+        }
+        glPopMatrix();
+    };
+    drawHalf(1.0f);if(m.mirrorX)drawHalf(-1.0f);
+    glPopMatrix();
 }
 
 // Compact 5x7 bitmap font for the lightweight viewport overlay.
@@ -279,6 +285,7 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
     if(k==GLFW_KEY_G)activeTool=TransformTool::Move;
     if(k==GLFW_KEY_R)activeTool=TransformTool::Rotate;
     if(k==GLFW_KEY_S)activeTool=TransformTool::Scale;
+    if(k==GLFW_KEY_M&&!objects.empty()){objects[size_t(selected)].mirrorX=!objects[size_t(selected)].mirrorX;updateTitle(w);std::cout<<(objects[size_t(selected)].mirrorX?"Mirror X enabled: ":"Mirror X disabled: ")<<objects[size_t(selected)].name<<"\\n";}
     if(k==GLFW_KEY_1)addObject(w,makeCube());
     if(k==GLFW_KEY_2)addObject(w,makeSphere());
     if(k==GLFW_KEY_3)addObject(w,makeCylinder());
