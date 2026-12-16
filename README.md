@@ -53,6 +53,19 @@ A lightweight native 3D modeling application designed for modest hardware.
 
 These are explicit current limits, not claims of full parity with Blender or other mature modeling tools.
 
+## Workspace UI layout inventory
+
+The workspace shell is organized before implementing the tools behind it:
+
+- **Object Mode:** selection and transform tool shelf; transform panel; modifier, material, texture, and world sections.
+- **Edit Mode:** vertex / edge / face selection controls; mesh statistics and mesh-edit tool shelf; mesh-data and selection sections.
+- **Sculpt Mode:** sculpt-only tool shelf; brush radius, strength, falloff, normal radius, auto-smooth and symmetry settings; brush-library, brush-texture, stroke and falloff sections.
+- **Weight Paint:** weight-paint tool shelf; radius, strength, weight, blend mode and vertex-group settings; vertex-groups and weight-tool sections.
+- **Texture Paint:** texture-paint tool shelf; radius, strength, color, blend mode and active-image settings; image-slots, UV-map and stencil sections.
+- **Vertex Paint:** vertex-paint tool shelf; radius, strength, color, blend mode and color-attribute settings; color-attribute, color-layer and palette sections.
+
+The mode dropdown remains compact. Contextual controls and panels are shown for the selected mode rather than exposing every mode's tools at once. These sections are currently UI scaffolding and labels, not implemented painting/sculpting engines or fully interactive property widgets.
+
 ## Workspace modes (Stage 7 foundation)
 
 The viewport header now uses a compact Blender-style mode dropdown instead of a row of permanent mode buttons. The selector includes:
