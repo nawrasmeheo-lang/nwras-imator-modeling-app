@@ -1,7 +1,7 @@
 name: Native build
 on:
   push:
-    branches: [main, foundation-viewport]
+    branches: [main, foundation-viewport, modifier-stack]
   pull_request:
   workflow_dispatch:
 jobs:
