@@ -21,6 +21,7 @@ struct MeshObject {
     mutable bool topologyInitialized=false;
     Vec3 position{0,1,0}; float rotationY=0.0f; float scale=1.0f; bool mirrorX=false;
 };
+void projectEditPoint(const MeshObject& obj,const Vec3& p,float& x,float& y,int w,int h);
 std::vector<MeshObject> objects;
 int selected=0;
 float yaw=-35.0f,pitch=28.0f,distance=9.0f;
@@ -725,8 +726,6 @@ bool bevelSelectedEdge(MeshObject& obj,int& selection,int segments=1) {
     if(!validateTopology(result))return false;
     rebuildMeshFromTopology(obj,result);selection=-1;return true;
 }
-void projectEditPoint(const MeshObject& obj,const Vec3& p,float& x,float& y,int w,int h);
-
 bool knifeCutFaceBetweenScreenPoints(MeshObject& obj,int& selection,double sx,double sy,double ex,double ey) {
     EditTopology topo=buildEditTopology(obj);
     if(selection<0||selection>=int(topo.faces.size()))return false;
