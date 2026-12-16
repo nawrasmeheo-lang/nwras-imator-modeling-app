@@ -1485,6 +1485,12 @@ void drawViewportHeader(int width,int height) {
     }
     drawText(viewportX+20,viewportY+20,appModeLabel(appMode),1.35f,.84f,.85f,.86f);
     drawText(viewportX+20,viewportY+42,"USER PERSPECTIVE",1.15f,.66f,.68f,.70f);
+    if(appMode==AppMode::Sculpt&&sculptCursorX>=viewportX&&sculptCursorX<=viewportX+viewportWidth&&
+       sculptCursorY>=viewportY&&sculptCursorY<=viewportY+viewportHeight) {
+        glColor3f(1.0f,.76f,.20f);glLineWidth(1.4f);glBegin(GL_LINE_LOOP);
+        for(int i=0;i<48;++i){float a=2*PI*float(i)/48;glVertex2d(sculptCursorX+sculptBrushRadius*std::cos(a),sculptCursorY+sculptBrushRadius*std::sin(a));}
+        glEnd();glLineWidth(1.0f);
+    }
     if(knifeDrawing) {
         glColor3f(1.0f,.72f,.12f);glLineWidth(2.5f);glBegin(GL_LINES);
         glVertex2d(knifeStartX,knifeStartY);glVertex2d(knifeEndX,knifeEndY);glEnd();
@@ -1681,14 +1687,9 @@ void drawOutliner(int width,int height) {
         drawText(tx,transformTop+116,"STRENGTH: "+std::to_string(sculptBrushStrength),1.05f,.84f,.86f,.88f);
         drawText(tx,transformTop+150,"[ ]  RADIUS",1.0f,.70f,.72f,.74f);
         drawText(tx,transformTop+176,", .  STRENGTH",1.0f,.70f,.72f,.74f);
-        const char* rows[5]={"FALLOFF","NORMAL RADIUS","AUTO SMOOTH"};
-        for(int i=0;i<3;++i) {
-            float yy=transformTop+82+float(i)*39;
-            drawText(tx,yy,rows[i],.96f,.79f,.81f,.83f);
-            rect(tx+125,yy-5,165,22,.070f,.073f,.077f);
-            drawText(tx+139,yy+1,i==0?"105 PX":i==1?"0.500":i==2?"SMOOTH":i==3?"0.500":"0.000",.95f,.92f,.93f,.94f);
-        }
-        drawText(tx,transformTop+286,"SYMMETRY:  X  Y  Z",.96f,.94f,.75f,.28f);
+        drawText(tx,transformTop+220,"FALLOFF: SMOOTH",.96f,.79f,.81f,.83f);
+        drawText(tx,transformTop+250,"GRAB: SCREEN PLANE",.92f,.70f,.72f,.74f);
+        drawText(tx,transformTop+280,"INFLATE: VERTEX NORMALS",.88f,.70f,.72f,.74f);
     } else if(appMode==AppMode::WeightPaint) {
         drawText(tx,transformTop+56,"WEIGHT PAINT",1.12f,.96f,.76f,.28f);
         const char* rows[5]={"BRUSH RADIUS","STRENGTH","WEIGHT","BLEND MODE","VERTEX GROUP"};
@@ -2111,7 +2112,31 @@ int runModifierSelfTests() {
     check(validateTopology(buildEditTopology(sphere))&&validateTopology(buildEditTopology(cylinder)),
           "sphere and cylinder primitive topology");
 
-    std::cout<<"Modifier self-tests: "<<(8-failures)<<"/8 passed\\n";
+    MeshObject grabMesh=makeCube();
+    const EditTopology grabBefore=buildEditTopology(grabMesh);
+    const bool grabChanged=applySculptStroke(grabMesh,viewportX+viewportWidth*.5,viewportY+viewportHeight*.5,
+                                              12,0,SculptBrush::Grab,500.0f,.5f);
+    bool grabMoved=false;
+    for(size_t i=0;i<grabBefore.vertices.size();++i) {
+        const auto& a=grabBefore.vertices[i];const auto& b=grabMesh.topology.vertices[i];
+        if(std::abs(a.x-b.x)+std::abs(a.y-b.y)+std::abs(a.z-b.z)>1e-6f)grabMoved=true;
+    }
+    check(grabChanged&&grabMoved&&validateTopology(grabMesh.topology),
+          "Grab brush displaces control-mesh vertices and preserves topology");
+
+    MeshObject inflateMesh=makeCube();
+    const EditTopology inflateBefore=buildEditTopology(inflateMesh);
+    const bool inflateChanged=applySculptStroke(inflateMesh,viewportX+viewportWidth*.5,viewportY+viewportHeight*.5,
+                                                 12,0,SculptBrush::Inflate,500.0f,.5f);
+    bool inflateMoved=false;
+    for(size_t i=0;i<inflateBefore.vertices.size();++i) {
+        const auto& a=inflateBefore.vertices[i];const auto& b=inflateMesh.topology.vertices[i];
+        if(std::abs(a.x-b.x)+std::abs(a.y-b.y)+std::abs(a.z-b.z)>1e-6f)inflateMoved=true;
+    }
+    check(inflateChanged&&inflateMoved&&validateTopology(inflateMesh.topology),
+          "Inflate brush offsets control-mesh vertices along averaged normals");
+
+    std::cout<<"Sculpt and modifier self-tests: "<<(10-failures)<<"/10 passed\\n";
     return failures==0?0:1;
 }
 
