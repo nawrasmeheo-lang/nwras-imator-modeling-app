@@ -49,6 +49,7 @@ enum class EditSelectionMode { Vertex, Edge, Face };
 EditSelectionMode editSelectionMode=EditSelectionMode::Vertex;
 int editSelection=-1;
 int modifierSelection=-1;
+bool modifierPropertiesExpanded=false;
 bool loopCutModal=false;
 int loopCutCount=1;
 bool bevelModal=false;
@@ -396,7 +397,8 @@ void rebuildMeshFromTopology(MeshObject& obj,const EditTopology& topo) {
     obj.topology=topo;
     rebuildTopologyEdges(obj.topology);
     obj.topologyInitialized=true;
-    obj.evaluationDirty=true;    obj.triangles.clear();
+    obj.evaluationDirty=true;
+    obj.triangles.clear();
     for(const auto& face:topo.faces) {
         if(face.vertices.size()<3)continue;
         const Vec3& a=topo.vertices[size_t(face.vertices[0])];
@@ -595,7 +597,8 @@ EditTopology subdivideTopologyOnce(const EditTopology& source) {
     std::vector<Vec3> facePoints(faceCount,{0,0,0});
     std::vector<std::vector<int>> vertexFaces(vertexCount),vertexEdges(vertexCount);
     std::vector<std::pair<int,int>> edges;
-    std::vector<std::vector<int>> edgeFacesList;    auto key=[](int a,int b){if(a>b)std::swap(a,b);return std::pair<int,int>{a,b};};
+    std::vector<std::vector<int>> edgeFacesList;
+    auto key=[](int a,int b){if(a>b)std::swap(a,b);return std::pair<int,int>{a,b};};
     auto edgeIndex=[&](int a,int b) {
         const auto k=key(a,b);
         for(size_t i=0;i<edges.size();++i)if(edges[i]==k)return int(i);
@@ -794,7 +797,8 @@ bool loopCutSelectedEdge(MeshObject& obj,int& selection,int cuts=1) {
             size_t edgeIndex=0;
             while(edgeIndex<4&&!((v[edgeIndex]==ea&&v[(edgeIndex+1)%4]==eb)||
                                   (v[edgeIndex]==eb&&v[(edgeIndex+1)%4]==ea)))++edgeIndex;
-            if(edgeIndex==4)return false;            const int oa=v[(edgeIndex+2)%4],ob=v[(edgeIndex+3)%4];
+            if(edgeIndex==4)return false;
+            const int oa=v[(edgeIndex+2)%4],ob=v[(edgeIndex+3)%4];
             faceMarked[fi]=true;
             auto sameOpposite=[&](const auto& e) {
                 return (e.first==oa&&e.second==ob)||(e.first==ob&&e.second==oa);
@@ -993,7 +997,8 @@ bool knifeCutFaceBetweenScreenPoints(MeshObject& obj,int& selection,double sx,do
         return int(result.vertices.size())-1;
     };
     int c0=pointOn(chosen.vertices[size_t(e0)],chosen.vertices[(size_t(e0)+1)%chosen.vertices.size()],t0);
-    int c1=pointOn(chosen.vertices[size_t(e1)],chosen.vertices[(size_t(e1)+1)%chosen.vertices.size()],t1);    std::vector<int> boundary;
+    int c1=pointOn(chosen.vertices[size_t(e1)],chosen.vertices[(size_t(e1)+1)%chosen.vertices.size()],t1);
+    std::vector<int> boundary;
     for(size_t i=0;i<chosen.vertices.size();++i) {
         boundary.push_back(chosen.vertices[i]);
         if(int(i)==e0)boundary.push_back(c0);
@@ -1192,7 +1197,8 @@ bool selectEditComponentAt(double x,double y,int width,int height) {
     } else if(editSelectionMode==EditSelectionMode::Edge) {
         for(size_t i=0;i<topo.edges.size();++i) {
             float ax,ay,bx,by;projectEditPoint(obj,topo.vertices[size_t(topo.edges[i].a)],ax,ay,width,height);
-            projectEditPoint(obj,topo.vertices[size_t(topo.edges[i].b)],bx,by,width,height);            const double vx=bx-ax,vy=by-ay,len=vx*vx+vy*vy;
+            projectEditPoint(obj,topo.vertices[size_t(topo.edges[i].b)],bx,by,width,height);
+            const double vx=bx-ax,vy=by-ay,len=vx*vx+vy*vy;
             const double t=len>0?std::clamp(((x-ax)*vx+(y-ay)*vy)/len,0.0,1.0):0.0;
             const double dx=x-(ax+t*vx),dy=y-(ay+t*vy),d=dx*dx+dy*dy;
             if(ax>=0&&bx>=0&&d<best){best=d;hit=int(i);}
@@ -1363,30 +1369,33 @@ void drawOutliner(int width,int height) {
     rect(left,propTop,panelW,propH,.048f,.050f,.054f);
     rect(left,propTop,panelW,34,.075f,.078f,.082f);
     drawText(left+18,propTop+13,"PROPERTIES",1.55f,.96f,.74f,.24f);
-    const char* categories[4]={"MODIFIERS","MATERIAL","TEXTURE","WORLD"};
-    for(int i=0;i<4;++i) {
-        float rowY=propTop+43.0f+float(i)*23.0f;
-        drawText(left+26,rowY+7,">",1.15f,.70f,.72f,.74f);
-        drawText(left+49,rowY+7,categories[i],1.15f,.86f,.87f,.88f);
-    }
-    if(selected>=0&&selected<int(objects.size())) {
-        const auto& o=objects[size_t(selected)];
-        const float listTop=propTop+142.0f;
-        for(size_t mi=0;mi<o.modifiers.size()&&mi<4;++mi) {
-            const auto& mod=o.modifiers[mi];const float rowY=listTop+float(mi)*18.0f;
-            if(rowY+16>propTop+propH-4)break;
-            if(int(mi)==modifierSelection)rect(left+18,rowY-2,panelW-36,17,.20f,.145f,.045f);
-            const std::string label=(mod.enabled?"ON  ":"OFF ")+
-                (mod.type==ModifierType::Subdivision?"SUBDIVISION":
-                 mod.type==ModifierType::Solidify?"SOLIDIFY":
-                 mod.type==ModifierType::Mirror?"MIRROR X":"BEVEL");
-            drawText(left+48,rowY+3,label,1.02f,.82f,.84f,.86f);
-            if(mod.type==ModifierType::Subdivision)drawText(left+panelW-86,rowY+3,"LVL "+std::to_string(mod.levels),.98f,.72f,.74f,.76f);
-            else if(mod.type==ModifierType::Solidify)drawText(left+panelW-86,rowY+3,"TH "+std::to_string(mod.thickness),.98f,.72f,.74f,.76f);
-            else if(mod.type==ModifierType::Bevel)drawText(left+panelW-106,rowY+3,"W "+std::to_string(mod.width),.98f,.72f,.74f,.76f);
+    if(!modifierPropertiesExpanded) {
+        const char* categories[4]={"MODIFIERS","MATERIAL","TEXTURE","WORLD"};
+        for(int i=0;i<4;++i) {
+            float rowY=propTop+43.0f+float(i)*23.0f;
+            drawText(left+26,rowY+7,">",1.15f,.70f,.72f,.74f);
+            drawText(left+49,rowY+7,categories[i],1.15f,.86f,.87f,.88f);
         }
-        if(!o.modifiers.empty()&&propH>205)
-            drawText(left+22,propTop+propH-19,"CTRL +/- VALUE   [ ] SEGMENTS",.88f,.58f,.60f,.62f);
+    } else {
+        drawText(left+25,propTop+53,"<  MODIFIERS",1.15f,.96f,.76f,.28f);
+        if(selected>=0&&selected<int(objects.size())) {
+            const auto& o=objects[size_t(selected)];
+            const float listTop=propTop+72.0f;
+            for(size_t mi=0;mi<o.modifiers.size()&&mi<5;++mi) {
+                const auto& mod=o.modifiers[mi];const float rowY=listTop+float(mi)*18.0f;
+                if(rowY+16>propTop+propH-4)break;
+                if(int(mi)==modifierSelection)rect(left+18,rowY-2,panelW-36,17,.20f,.145f,.045f);
+                const std::string label=(mod.enabled?"ON  ":"OFF ")+
+                    (mod.type==ModifierType::Subdivision?"SUBDIVISION":
+                     mod.type==ModifierType::Solidify?"SOLIDIFY":
+                     mod.type==ModifierType::Mirror?"MIRROR X":"BEVEL");
+                drawText(left+48,rowY+3,label,1.02f,.82f,.84f,.86f);
+                if(mod.type==ModifierType::Subdivision)drawText(left+panelW-86,rowY+3,"LVL "+std::to_string(mod.levels),.98f,.72f,.74f,.76f);
+                else if(mod.type==ModifierType::Solidify)drawText(left+panelW-86,rowY+3,"TH "+std::to_string(mod.thickness),.98f,.72f,.74f,.76f);
+                else if(mod.type==ModifierType::Bevel)drawText(left+panelW-106,rowY+3,"W "+std::to_string(mod.width),.98f,.72f,.74f,.76f);
+            }
+            if(!o.modifiers.empty())drawText(left+22,propTop+propH-15,"CTRL +/- VALUE  [ ] SEGMENTS",.84f,.58f,.60f,.62f);
+        }
     }
     glEnable(GL_DEPTH_TEST);glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
 }
@@ -1401,10 +1410,13 @@ void selectAt(double x,double y,int width,int height) {
         if(y>=outTop+119.0f&&y<outTop+outH-4.0f) {
             int row=int((y-(outTop+119.0f))/23.0f);
             if(row>=0&&row<int(objects.size())){selected=row;modifierSelection=-1;}
-        } else if(y>=propTop+142.0f&&selected>=0&&selected<int(objects.size())) {
-            int mi=int((y-(propTop+142.0f))/18.0f);
+        } else if(y>=propTop+43.0f&&y<propTop+66.0f) {
+            modifierPropertiesExpanded=!modifierPropertiesExpanded;
+            modifierSelection=-1;
+        } else if(modifierPropertiesExpanded&&y>=propTop+72.0f&&selected>=0&&selected<int(objects.size())) {
+            int mi=int((y-(propTop+72.0f))/18.0f);
             const auto& stack=objects[size_t(selected)].modifiers;
-            if(mi>=0&&mi<int(stack.size())&&mi<4)modifierSelection=mi;
+            if(mi>=0&&mi<int(stack.size())&&mi<5)modifierSelection=mi;
         }
         return;
     }
@@ -1417,10 +1429,10 @@ void selectAt(double x,double y,int width,int height) {
     }
     if(hit>=0)selected=hit;
 }
-void framebufferSize(GLFWwindow*,int w,int h)
 void framebufferSize(GLFWwindow*,int w,int h){glViewport(0,0,w,std::max(h,1));}
 void mouseButton(GLFWwindow* w,int button,int action,int) {
-    if(button!=GLFW_MOUSE_BUTTON_LEFT)return;    if(action==GLFW_PRESS){
+    if(button!=GLFW_MOUSE_BUTTON_LEFT)return;
+    if(action==GLFW_PRESS){
         glfwGetCursorPos(w,&lastX,&lastY);pressX=lastX;pressY=lastY;
         if(knifeDrawing){knifeStartX=knifeEndX=lastX;knifeStartY=knifeEndY=lastY;dragging=false;transformDragging=false;return;}
         int width,height;glfwGetFramebufferSize(w,&width,&height);
@@ -1619,7 +1631,8 @@ int main() {
     GLFWwindow* window=glfwCreateWindow(1400,850,"Nwras Imator Modeling App",nullptr,nullptr);
     if(!window){std::cerr<<"Could not create an OpenGL window. OpenGL 2.1 or newer is required.\n";glfwTerminate();return 1;}
     glfwMakeContextCurrent(window);glfwSwapInterval(1);
-    glfwSetFramebufferSizeCallback(window,framebufferSize);glfwSetMouseButtonCallback(window,mouseButton);    glfwSetCursorPosCallback(window,cursorMove);glfwSetScrollCallback(window,scroll);glfwSetKeyCallback(window,key);
+    glfwSetFramebufferSizeCallback(window,framebufferSize);glfwSetMouseButtonCallback(window,mouseButton);
+    glfwSetCursorPosCallback(window,cursorMove);glfwSetScrollCallback(window,scroll);glfwSetKeyCallback(window,key);
     glEnable(GL_DEPTH_TEST);glDisable(GL_CULL_FACE);addObject(window,makeCube());
     while(!glfwWindowShouldClose(window)) {
         int width=1,height=1;glfwGetFramebufferSize(window,&width,&height);
