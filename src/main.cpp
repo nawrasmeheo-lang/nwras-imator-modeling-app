@@ -1487,20 +1487,20 @@ void selectAt(double x,double y,int width,int height) {
     const float panelLeft=float(width)-380.0f;
     if(x>=panelLeft) {
         const float outTop=viewportY;
-        const float outH=std::max(176.0f,float(height)*.235f);
+        const float outH=std::max(184.0f,float(height)*.220f);
         const float transformTop=outTop+outH+7.0f;
-        const float transformH=std::max(270.0f,float(height)*.385f);
+        const float transformH=std::max(315.0f,float(height)*.385f);
         const float propTop=transformTop+transformH+7.0f;
         if(y>=outTop+119.0f&&y<outTop+outH-4.0f) {
             int row=int((y-(outTop+119.0f))/23.0f);
             if(row>=0&&row<int(objects.size())){selected=row;modifierSelection=-1;}
-        } else if(y>=propTop+43.0f&&y<propTop+66.0f) {
+        } else if(y>=propTop+44.0f&&y<propTop+66.0f) {
             modifierPropertiesExpanded=!modifierPropertiesExpanded;
             modifierSelection=-1;
-        } else if(modifierPropertiesExpanded&&y>=propTop+72.0f&&selected>=0&&selected<int(objects.size())) {
-            int mi=int((y-(propTop+72.0f))/18.0f);
+        } else if(modifierPropertiesExpanded&&y>=propTop+142.0f&&selected>=0&&selected<int(objects.size())) {
+            int mi=int((y-(propTop+142.0f))/18.0f);
             const auto& stack=objects[size_t(selected)].modifiers;
-            if(mi>=0&&mi<int(stack.size())&&mi<5)modifierSelection=mi;
+            if(mi>=0&&mi<int(stack.size())&&mi<4)modifierSelection=mi;
         }
         return;
     }
