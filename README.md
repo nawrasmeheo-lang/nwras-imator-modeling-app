@@ -3,43 +3,62 @@
 A lightweight native 3D modeling application designed for modest hardware.
 
 ## Current features
+
 - Native C++17 application using GLFW and OpenGL 2.1 compatibility rendering.
-- 3D viewport with grid, XYZ axes, orbit camera, and zoom.
+- 3D viewport with grid, XYZ axes, orbit camera, zoom, and reset view.
 - Primitive creation: Cube, UV Sphere, Cylinder, and Plane.
-- Visible Outliner panel; click an entry to select an object.
-- Click near an object in the viewport to select it.
+- Outliner panel and object selection.
 - Move, rotate, and uniform scale tools with on-screen gizmos.
-- Duplicate and delete objects.
+- Object duplication, deletion, and local-X mirror display.
+- Edit Mode with persistent in-memory polygon topology and Vertex / Edge / Face selection.
+- Mesh editing: Extrude, Inset, Merge-to-nearest, Fill boundary, Subdivide, Loop Cut, Bevel, Knife, and Bridge.
 - No browser, Electron, or WebGL runtime.
 
 ## Controls
+
+### Object Mode
 - **Left mouse drag on empty viewport:** orbit the view.
-- **Left click on an object:** select it.
-- **Left click in the Outliner:** select that object.
+- **Left click on an object / Outliner row:** select it.
 - **Drag a gizmo handle:** transform the selected object.
-- **G:** Move tool.
-- **R:** Rotate tool.
-- **S:** Scale tool.
+- **G / R / S:** Move / Rotate / Scale tool.
 - **Mouse wheel:** zoom.
 - **Home:** reset view.
 - **1 / 2 / 3 / 4:** add Cube / Sphere / Cylinder / Plane.
-- **Tab:** enter or leave the initial Edit Mode.
-- **Shift + Tab:** previous object while in Object Mode.
-- **V / E / F:** choose Vertex / Edge / Face selection mode while in Edit Mode.
-- **Shift + E:** extrude the selected face (Face mode).
-- **I:** inset the selected face (Face mode).
-- **J:** merge the selected vertex into its nearest neighbour (Vertex mode).
-- **K:** fill a closed boundary loop from a selected boundary edge (Edge mode).
+- **M:** toggle local-X mirror display.
 - **Ctrl + D:** duplicate selected object.
 - **Delete / Backspace:** delete selected object.
-- **Esc:** exit.
+- **Tab:** enter or leave Edit Mode.
 
-The Move gizmo provides screen-oriented X/Y/Z handles. Rotate currently rotates around the object's Y axis; Scale is uniform. Transforming is performed by dragging the corresponding on-screen handle.
+### Edit Mode
+- **V / E / F:** Vertex / Edge / Face selection mode.
+- **Shift + E:** extrude selected face.
+- **I:** inset selected face.
+- **J:** merge selected vertex into its nearest vertex.
+- **K:** fill a closed boundary loop from a selected boundary edge.
+- **U:** subdivide selected face; shared edge midpoints are propagated to adjacent faces.
+- **Ctrl + R:** start Loop Cut on a selected edge; mouse wheel changes cut count, Enter applies, Esc cancels.
+- **B:** start Bevel on a selected interior edge; mouse wheel changes segment count, Enter applies, Esc cancels.
+- **N:** start Knife on a selected face; drag from one boundary edge to another to make a straight cut.
+- **H:** bridge the two closed boundary loops in the selected object.
+- **Esc:** cancel an active modal tool.
+
+## Modeling tool constraints
+
+- Loop Cut follows quad strips and currently rejects unsupported non-quad edge flow.
+- Bevel currently uses a fixed width and supports an edge shared by exactly two faces; segment count is adjustable.
+- Knife creates a straight cut between two boundary points (not a freehand curved cut).
+- Bridge requires exactly two closed boundary loops; it can connect loops with different vertex counts.
+- Merge currently targets the nearest vertex automatically.
+- The current topology is kept in memory; project save/load and interchange formats are planned for a later stage.
+
+These are explicit current limits, not claims of full parity with Blender or other mature modeling tools.
 
 ## Hardware target
+
 The viewport uses a conservative OpenGL compatibility path intended for older integrated graphics such as Intel HD Graphics 4000. Actual driver support varies by operating system.
 
 ## Build
+
 Requirements: CMake 3.20+, a C++17 compiler, OpenGL development headers, and internet access on the first configure (CMake downloads GLFW).
 
 ```sh
@@ -48,19 +67,11 @@ cmake --build build --config Release
 ```
 
 On Debian/Ubuntu:
+
 ```sh
 sudo apt install build-essential cmake libgl1-mesa-dev xorg-dev
 ```
 
 ## Architecture
+
 C++ owns geometry, viewport rendering, and performance-critical modeling operations. Python is planned as an optional scripting/tool layer.
-
-
-### Mirror
-- Press `M` to toggle a live, non-destructive mirror across the object's local X axis.
-- The mirrored half follows the object's transforms and is included in the selection outline.
-
-
-### Edit Mode component selection
-
-Press `Tab` to enter Edit Mode. The three visible buttons on the left edge of the viewport switch between `VERTEX`, `EDGE`, and `FACE`; the active mode is highlighted. Click a visible mesh component to select it: vertices are shown as cyan points, edges as cyan lines, and the selected component is highlighted in gold. Face selection now groups adjacent coplanar triangles into a polygon where a shared triangulation edge can be identified, and the selected polygon is highlighted as a whole. This is a reconstruction from the current triangle buffer, not yet a persistent editable polygon mesh; some generated surfaces (especially curved or fan-triangulated regions) remain represented as multiple smaller faces. Keyboard shortcuts `V`, `E`, and `F` remain available. Initial topology operations are available: `Shift + E` extrudes the selected face along its normal, `I` insets the selected face, `J` merges the selected vertex into its nearest vertex, and `K` fills a closed boundary loop when an edge on that loop is selected. These operations rebuild the triangle render buffer from reconstructed polygons; the mesh is not yet stored as a persistent editable polygon data structure, and the merge target is automatically the nearest vertex.
