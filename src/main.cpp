@@ -1459,26 +1459,33 @@ void drawOutliner(int width,int height) {
     rect(left+3,propTop+40,39,propH-44,.035f,.037f,.040f);
     const int tabIcons[6]={5,1,2,8,9,4};
     for(int i=0;i<6;++i)drawUiIcon(left+22,propTop+59+float(i)*31,tabIcons[i],i==0);
-    const char* categories[4]={"MODIFIERS","MATERIAL","TEXTURE","WORLD"};
-    for(int i=0;i<4;++i) {
-        float rowY=propTop+44.0f+float(i)*23.0f;
-        drawText(left+57,rowY+7,">",1.12f,.70f,.72f,.74f);
-        drawText(left+79,rowY+7,categories[i],1.10f,.86f,.87f,.88f);
-        drawUiIcon(left+220,rowY+7,i+1,false);
-        drawUiIcon(left+panelW-22,rowY+7,3,false);
-    }
-    if(modifierPropertiesExpanded&&selected>=0&&selected<int(objects.size())) {
-        const auto& o=objects[size_t(selected)];
-        const float listTop=propTop+142.0f;
-        for(size_t mi=0;mi<o.modifiers.size()&&mi<4;++mi) {
-            const auto& mod=o.modifiers[mi];const float rowY=listTop+float(mi)*18.0f;
-            if(rowY+16>propTop+propH-4)break;
-            if(int(mi)==modifierSelection)rect(left+57,rowY-2,panelW-70,17,.20f,.145f,.045f);
-            const std::string label=std::string(mod.enabled?"ON  ":"OFF ")+
-                (mod.type==ModifierType::Subdivision?"SUBDIVISION":
-                 mod.type==ModifierType::Solidify?"SOLIDIFY":
-                 mod.type==ModifierType::Mirror?"MIRROR X":"BEVEL");
-            drawText(left+79,rowY+3,label,.98f,.82f,.84f,.86f);
+    if(!modifierPropertiesExpanded) {
+        const char* categories[4]={"MODIFIERS","MATERIAL","TEXTURE","WORLD"};
+        for(int i=0;i<4;++i) {
+            float rowY=propTop+44.0f+float(i)*23.0f;
+            drawText(left+57,rowY+7,">",1.12f,.70f,.72f,.74f);
+            drawText(left+79,rowY+7,categories[i],1.10f,.86f,.87f,.88f);
+            drawUiIcon(left+220,rowY+7,i+1,false);
+            drawUiIcon(left+panelW-22,rowY+7,3,false);
+        }
+    } else {
+        drawText(left+57,propTop+52,"<  MODIFIERS",1.10f,.96f,.74f,.24f);
+        if(selected>=0&&selected<int(objects.size())) {
+            const auto& o=objects[size_t(selected)];
+            const float listTop=propTop+72.0f;
+            for(size_t mi=0;mi<o.modifiers.size()&&mi<5;++mi) {
+                const auto& mod=o.modifiers[mi];const float rowY=listTop+float(mi)*18.0f;
+                if(rowY+16>propTop+propH-4)break;
+                if(int(mi)==modifierSelection)rect(left+57,rowY-2,panelW-70,17,.20f,.145f,.045f);
+                const std::string label=std::string(mod.enabled?"ON  ":"OFF ")+
+                    (mod.type==ModifierType::Subdivision?"SUBDIVISION":
+                     mod.type==ModifierType::Solidify?"SOLIDIFY":
+                     mod.type==ModifierType::Mirror?"MIRROR X":"BEVEL");
+                drawText(left+79,rowY+3,label,.98f,.82f,.84f,.86f);
+                if(mod.type==ModifierType::Subdivision)drawText(left+panelW-105,rowY+3,"LVL "+std::to_string(mod.levels),.90f,.72f,.74f,.76f);
+                else if(mod.type==ModifierType::Solidify)drawText(left+panelW-105,rowY+3,"TH "+std::to_string(mod.thickness),.90f,.72f,.74f,.76f);
+                else if(mod.type==ModifierType::Bevel)drawText(left+panelW-105,rowY+3,"W "+std::to_string(mod.width),.90f,.72f,.74f,.76f);
+            }
         }
     }
     glEnable(GL_DEPTH_TEST);glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
@@ -1497,8 +1504,8 @@ void selectAt(double x,double y,int width,int height) {
         } else if(y>=propTop+44.0f&&y<propTop+66.0f) {
             modifierPropertiesExpanded=!modifierPropertiesExpanded;
             modifierSelection=-1;
-        } else if(modifierPropertiesExpanded&&y>=propTop+142.0f&&selected>=0&&selected<int(objects.size())) {
-            int mi=int((y-(propTop+142.0f))/18.0f);
+        } else if(modifierPropertiesExpanded&&y>=propTop+72.0f&&selected>=0&&selected<int(objects.size())) {
+            int mi=int((y-(propTop+72.0f))/18.0f);
             const auto& stack=objects[size_t(selected)].modifiers;
             if(mi>=0&&mi<int(stack.size())&&mi<4)modifierSelection=mi;
         }
