@@ -561,6 +561,9 @@ bool loopCutSelectedEdge(MeshObject& obj,int& selection) {
             if(edgeIndex==4)return false;
             int oa=v[(edgeIndex+2)%4],ob=v[(edgeIndex+3)%4];
             faceMarked[fi]=true;
+            bool alreadyCut=false;
+            for(const auto& ce:cutEdges)if((ce.first==oa&&ce.second==ob)||(ce.first==ob&&ce.second==oa))alreadyCut=true;
+            if(!alreadyCut)cutEdges.push_back({oa,ob});
             if(edgeFaces(topo,oa,ob).size()==2) {
                 bool queued=false;
                 for(size_t k=0;k<queueA.size();++k)if((queueA[k]==oa&&queueB[k]==ob)||(queueA[k]==ob&&queueB[k]==oa))queued=true;
