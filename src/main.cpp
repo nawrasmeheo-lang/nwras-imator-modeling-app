@@ -1246,31 +1246,74 @@ void drawSelectionModeIcon(float cx,float cy,int mode,bool active) {
         glEnd();glLineWidth(1.0f);
     }
 }
+void drawUiIcon(float cx,float cy,int kind,bool active=false) {
+    const float r=active?1.0f:.76f,g=active?.72f:.78f,b=active?.18f:.82f;
+    glColor3f(r,g,b);glLineWidth(active?2.2f:1.7f);
+    if(kind==0) { glBegin(GL_LINE_LOOP);glVertex2f(cx-8,cy+7);glVertex2f(cx+8,cy+7);glVertex2f(cx,cy-8);glEnd(); }
+    else if(kind==1) { glBegin(GL_LINES);glVertex2f(cx-9,cy+7);glVertex2f(cx+9,cy-7);glEnd();glPointSize(5);glBegin(GL_POINTS);glVertex2f(cx-9,cy+7);glVertex2f(cx+9,cy-7);glEnd(); }
+    else if(kind==2) { glBegin(GL_LINE_LOOP);glVertex2f(cx-8,cy-7);glVertex2f(cx+8,cy-7);glVertex2f(cx+8,cy+7);glVertex2f(cx-8,cy+7);glEnd(); }
+    else if(kind==3) { glBegin(GL_LINES);glVertex2f(cx-8,cy);glVertex2f(cx+8,cy);glVertex2f(cx,cy-8);glVertex2f(cx,cy+8);glEnd(); }
+    else if(kind==4) { glBegin(GL_LINE_LOOP);for(int i=0;i<24;++i){float a=2*PI*i/24;glVertex2f(cx+8*std::cos(a),cy+8*std::sin(a));}glEnd(); }
+    else if(kind==5) { glBegin(GL_LINE_LOOP);glVertex2f(cx-8,cy-6);glVertex2f(cx,cy-10);glVertex2f(cx+8,cy-6);glVertex2f(cx+8,cy+5);glVertex2f(cx,cy+10);glVertex2f(cx-8,cy+5);glEnd(); }
+    else if(kind==6) { glBegin(GL_LINES);glVertex2f(cx-8,cy+8);glVertex2f(cx+8,cy-8);glVertex2f(cx-8,cy-8);glVertex2f(cx+8,cy+8);glEnd(); }
+    else if(kind==7) { glBegin(GL_LINE_LOOP);glVertex2f(cx-8,cy+8);glVertex2f(cx+8,cy+8);glVertex2f(cx+8,cy-8);glVertex2f(cx-8,cy-8);glEnd();glBegin(GL_LINES);glVertex2f(cx-5,cy+5);glVertex2f(cx+5,cy-5);glEnd(); }
+    else if(kind==8) { glBegin(GL_LINE_LOOP);glVertex2f(cx,cy-9);glVertex2f(cx+8,cy+7);glVertex2f(cx-8,cy+7);glEnd(); }
+    else if(kind==9) { glBegin(GL_LINE_LOOP);for(int i=0;i<32;++i){float a=2*PI*i/32;glVertex2f(cx+7*std::cos(a),cy+7*std::sin(a));}glEnd(); }
+    else if(kind==10) { glBegin(GL_LINES);glVertex2f(cx-8,cy-7);glVertex2f(cx+8,cy+7);glVertex2f(cx-8,cy+7);glVertex2f(cx+8,cy-7);glEnd(); }
+    else { glBegin(GL_LINE_LOOP);glVertex2f(cx-8,cy-8);glVertex2f(cx+8,cy-8);glVertex2f(cx+8,cy+8);glVertex2f(cx-8,cy+8);glEnd();glBegin(GL_LINES);glVertex2f(cx-8,cy);glVertex2f(cx+8,cy);glVertex2f(cx,cy-8);glVertex2f(cx,cy+8);glEnd(); }
+    glLineWidth(1.0f);
+}
+void drawBrandCube(float cx,float cy) {
+    glColor3f(1.0f,.70f,.12f);glLineWidth(2.0f);
+    glBegin(GL_LINES);
+    glVertex2f(cx,cy-14);glVertex2f(cx+13,cy-7);glVertex2f(cx+13,cy-7);glVertex2f(cx+13,cy+8);
+    glVertex2f(cx+13,cy+8);glVertex2f(cx,cy+15);glVertex2f(cx,cy+15);glVertex2f(cx-13,cy+8);
+    glVertex2f(cx-13,cy+8);glVertex2f(cx-13,cy-7);glVertex2f(cx-13,cy-7);glVertex2f(cx,cy-14);
+    glVertex2f(cx,cy-14);glVertex2f(cx,cy+1);glVertex2f(cx,cy+1);glVertex2f(cx+13,cy-7);
+    glVertex2f(cx,cy+1);glVertex2f(cx-13,cy-7);glEnd();glLineWidth(1.0f);
+}
 void drawViewportHeader(int width,int height) {
     glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,width,height,0,-1,1);
     glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();glDisable(GL_DEPTH_TEST);
-    rect(0,0,float(width),40,.025f,.027f,.030f);
-    rect(0,39,float(width),1,.19f,.15f,.07f);
-    drawText(18,15,"FILE     EDIT     VIEW     SELECT     MESH     TOOLS     MODIFIERS     RENDER     HELP",1.45f,.86f,.87f,.88f);
-    rect(0,41,float(width),48,.052f,.054f,.058f);
-    rect(0,88,float(width),1,.16f,.14f,.10f);
-    // Blender-style compact Vertex / Edge / Face selectors at the far left.
+    // App identity strip, matching the supplied Blender-inspired reference.
+    rect(0,0,float(width),43,.018f,.019f,.021f);
+    drawBrandCube(35,21);
+    drawText(68,15,"NWRAS IMATOR MODELING APP",1.85f,1.0f,.72f,.18f);
+    rect(0,43,float(width),1,.17f,.15f,.10f);
+    rect(0,44,float(width),42,.030f,.032f,.035f);
+    drawText(24,58,"FILE",1.42f,.88f,.89f,.90f);
+    drawText(96,58,"EDIT",1.42f,.88f,.89f,.90f);
+    drawText(171,58,"VIEW",1.42f,.88f,.89f,.90f);
+    drawText(249,58,"SELECT",1.42f,.88f,.89f,.90f);
+    drawText(339,58,"MESH",1.42f,.88f,.89f,.90f);
+    drawText(419,58,"TOOLS",1.42f,.88f,.89f,.90f);
+    drawText(501,58,"MODIFIERS",1.42f,.88f,.89f,.90f);
+    drawText(620,58,"RENDER",1.42f,.88f,.89f,.90f);
+    drawText(718,58,"HELP",1.42f,.88f,.89f,.90f);
+    rect(0,86,float(width),54,.052f,.054f,.057f);
+    rect(0,139,float(width),1,.18f,.15f,.09f);
+    // Three compact mode icons at the far left, always visible as in Blender.
     for(int i=0;i<3;++i) {
-        const float x=15.0f+float(i)*52.0f;
-        const bool active=(i==0&&editSelectionMode==EditSelectionMode::Vertex)||
-                          (i==1&&editSelectionMode==EditSelectionMode::Edge)||
-                          (i==2&&editSelectionMode==EditSelectionMode::Face);
-        rect(x,94,45,36,active?.19f:.075f,active?.145f:.080f,active?.045f:.09f);
-        drawSelectionModeIcon(x+22.5f,112.0f,i,active);
+        float x=17.0f+float(i)*54.0f;
+        bool active=(i==0&&editSelectionMode==EditSelectionMode::Vertex)||
+                    (i==1&&editSelectionMode==EditSelectionMode::Edge)||
+                    (i==2&&editSelectionMode==EditSelectionMode::Face);
+        rect(x,92,48,42,active?.22f:.075f,active?.155f:.080f,active?.045f:.09f);
+        drawSelectionModeIcon(x+24,113,i,active);
     }
-    const char* icons[15]={"G","R","S","C","O","M","B","I","F","L","P","T","V","R","H"};
-    for(int i=0;i<15;++i) {
-        float x=190.0f+float(i)*43.0f;
-        if(x+35>float(width)-390.0f)break;
-        rect(x,94,35,36,.075f,.078f,.082f);
-        drawText(x+12,108,icons[i],1.65f,.82f,.84f,.86f);
+    const int kinds[18]={5,4,2,9,8,0,11,3,6,7,10,1,4,2,5,9,8,3};
+    for(int i=0;i<18;++i) {
+        float x=190.0f+float(i)*47.0f;
+        if(x+39>float(width)-280.0f)break;
+        rect(x,92,39,42,.075f,.078f,.082f);
+        drawUiIcon(x+19.5f,113,kinds[i],false);
     }
-    // Viewport label and modal operation hints.
+    // View controls on the right of the toolbar (visual controls).
+    float right=float(width)-285.0f;
+    for(int i=0;i<5;++i) {
+        rect(right+float(i)*48,92,40,42,.075f,.078f,.082f);
+        drawUiIcon(right+20+float(i)*48,113,(i+4)%12,false);
+    }
     drawText(viewportX+20,viewportY+20,editMode?"EDIT MODE":"OBJECT MODE",1.35f,.84f,.85f,.86f);
     drawText(viewportX+20,viewportY+42,"USER PERSPECTIVE",1.15f,.66f,.68f,.70f);
     if(knifeDrawing) {
@@ -1290,6 +1333,20 @@ void drawViewportHeader(int width,int height) {
 void drawToolShelf(int width,int height) {
     glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,width,height,0,-1,1);
     glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();glDisable(GL_DEPTH_TEST);
+    rect(8,viewportY,77,float(height)-viewportY-55,.032f,.034f,.037f);
+    const int kinds[11]={0,7,3,4,5,10,6,8,1,11,9};
+    for(int i=0;i<11;++i) {
+        float y=float(viewportY)+12.0f+float(i)*54.0f;
+        bool active=(i==2&&activeTool==TransformTool::Move)||(i==3&&activeTool==TransformTool::Rotate)||(i==4&&activeTool==TransformTool::Scale);
+        rect(15,y,63,46,active?.22f:.065f,active?.15f:.073f,active?.04f:.085f);
+        drawUiIcon(46.5f,y+23,kinds[i],active);
+    }
+    glEnable(GL_DEPTH_TEST);glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
+}
+void selectEditModeAt_UNUSED() {}
+void drawToolShelf(int width,int height) {
+    glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,width,height,0,-1,1);
+    glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();glDisable(GL_DEPTH_TEST);
     rect(7,viewportY,76,float(height)-viewportY-55,.035f,.037f,.041f);
     const char* tools[10]={"T","G","R","S","M","B","E","I","K","F"};
     for(int i=0;i<10;++i) {
@@ -1301,8 +1358,8 @@ void drawToolShelf(int width,int height) {
     glEnable(GL_DEPTH_TEST);glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
 }
 bool selectEditModeAt(double x,double y,int) {
-    if(!editMode||y<94||y>130||x<15||x>171)return false;
-    const int index=int((x-15.0)/52.0);
+    if(y<92||y>134||x<15||x>177)return false;
+    const int index=int((x-17.0)/54.0);
     if(index<0||index>2)return false;
     editSelectionMode=index==0?EditSelectionMode::Vertex:index==1?EditSelectionMode::Edge:EditSelectionMode::Face;
     editSelection=-1;return true;
@@ -1311,90 +1368,131 @@ void drawBrandFooter(int width,int height) {
     glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,width,height,0,-1,1);
     glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();glDisable(GL_DEPTH_TEST);
     const float y=float(height)-43.0f;
-    rect(0,y,float(width),43,.022f,.024f,.027f);
-    rect(0,y,float(width),1.2f,.58f,.38f,.08f);
-    rect(0,y+2,float(width),1,.18f,.12f,.035f);
-    // Compact warm-gold N brand mark and subtle glow line.
-    drawText(20,y+10,"N",3.0f,1.0f,.70f,.12f);
-    drawText(62,y+16,"MADE BY NAWRAS",1.45f,.98f,.76f,.30f);
-    drawText(220,y+16,"|  NAWRAS IMATOR",1.25f,.74f,.68f,.48f);
+    rect(0,y,float(width),43,.020f,.022f,.024f);
+    rect(0,y,float(width),1.2f,.62f,.42f,.09f);
+    rect(0,y+2,float(width),1,.20f,.13f,.035f);
+    drawBrandCube(36,y+21);
+    drawText(80,y+15,"NWRAS IMATOR",1.55f,1.0f,.75f,.18f);
+    // Reference-style viewport statistics on the right.
+    int verts=0,edges=0,faces=0;
+    if(selected>=0&&selected<int(objects.size())) {
+        const auto& o=objects[size_t(selected)];const auto topo=buildEditTopology(o);
+        verts=int(topo.vertices.size());edges=int(topo.edges.size());faces=int(topo.faces.size());
+    }
+    std::string stats="VERTS:"+std::to_string(verts)+"  |  EDGES:"+std::to_string(edges)+
+        "  |  FACES:"+std::to_string(faces)+"  |  OBJECTS:"+std::to_string(objects.size())+"/"+std::to_string(objects.size());
+    drawText(float(width)-410,y+15,stats,1.08f,.78f,.79f,.81f);
+    rect(float(width)-45,y+8,30,27,.065f,.068f,.072f);
+    glColor3f(.78f,.80f,.82f);glLineWidth(1.5f);glBegin(GL_LINES);
+    glVertex2f(float(width)-30,y+14);glVertex2f(float(width)-30,y+29);
+    glVertex2f(float(width)-37.5f,y+21.5f);glVertex2f(float(width)-22.5f,y+21.5f);glEnd();
     rect(float(width)*.43f,y+1,float(width)*.13f,1.4f,.98f,.65f,.10f);
     glEnable(GL_DEPTH_TEST);glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
 }
 void drawOutliner(int width,int height) {
     const float panelW=380.0f,left=float(width)-panelW;
     const float outTop=viewportY;
-    const float outH=std::max(176.0f,float(height)*.235f);
+    const float outH=std::max(198.0f,float(height)*.235f);
     const float transformTop=outTop+outH+7.0f;
-    const float transformH=std::max(270.0f,float(height)*.385f);
+    const float transformH=std::max(320.0f,float(height)*.385f);
     const float propTop=transformTop+transformH+7.0f;
     const float propH=std::max(130.0f,float(height)-43.0f-propTop);
     glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,width,height,0,-1,1);
     glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();glDisable(GL_DEPTH_TEST);
-    rect(left,outTop,panelW,float(height)-outTop-43,.038f,.040f,.043f);
-    rect(left,outTop,panelW,outH,.048f,.050f,.054f);
-    rect(left,outTop,panelW,34,.075f,.078f,.082f);
-    drawText(left+18,outTop+13,"OUTLINER",1.55f,.88f,.89f,.90f);
-    drawText(left+panelW-40,outTop+13,"X",1.45f,.72f,.73f,.75f);
-    rect(left+12,outTop+42,panelW-24,24,.070f,.073f,.077f);
-    drawText(left+22,outTop+50,"SEARCH",1.08f,.58f,.60f,.62f);
-    drawText(left+20,outTop+83,"V  SCENE COLLECTION",1.22f,.76f,.78f,.80f);
-    drawText(left+43,outTop+108,"V  COLLECTION",1.22f,.82f,.84f,.86f);
+    rect(left,outTop,panelW,float(height)-outTop-43,.035f,.037f,.040f);
+    rect(left,outTop,panelW,outH,.047f,.049f,.052f);
+    rect(left,outTop,panelW,35,.075f,.078f,.082f);
+    drawUiIcon(left+20,outTop+17,5,true);
+    drawText(left+45,outTop+12,"OUTLINER",1.5f,.88f,.89f,.90f);
+    drawText(left+panelW-27,outTop+12,"X",1.25f,.72f,.73f,.75f);
+    rect(left+10,outTop+43,panelW-20,25,.065f,.068f,.071f);
+    drawText(left+20,outTop+51,"SEARCH",1.0f,.56f,.58f,.60f);
+    drawUiIcon(left+panelW-90,outTop+55,4,false);
+    drawUiIcon(left+panelW-58,outTop+55,6,false);
+    drawUiIcon(left+panelW-27,outTop+55,9,false);
+    drawText(left+20,outTop+86,"v",1.2f,.82f,.83f,.84f);
+    drawUiIcon(left+42,outTop+84,2,false);
+    drawText(left+59,outTop+79,"SCENE COLLECTION",1.14f,.78f,.80f,.82f);
+    drawText(left+43,outTop+108,"v",1.2f,.82f,.83f,.84f);
+    drawUiIcon(left+64,outTop+106,2,false);
+    drawText(left+81,outTop+101,"COLLECTION",1.14f,.82f,.84f,.86f);
     for(size_t i=0;i<objects.size();++i) {
         float rowY=outTop+119.0f+float(i)*23.0f;
         if(rowY+21>outTop+outH-5)break;
-        if(int(i)==selected)rect(left+8,rowY,panelW-16,22,.36f,.245f,.035f);
-        drawText(left+64,rowY+7,"[]",1.2f,.96f,.70f,.18f);
-        drawText(left+90,rowY+7,objects[i].name,1.2f,
+        if(int(i)==selected)rect(left+8,rowY,panelW-16,22,.34f,.235f,.035f);
+        drawUiIcon(left+104,rowY+11,5,int(i)==selected);
+        drawText(left+124,rowY+7,objects[i].name,1.14f,
                  int(i)==selected?1.0f:.82f,int(i)==selected?.90f:.84f,int(i)==selected?.60f:.86f);
-        drawText(left+panelW-52,rowY+7,"O",1.1f,.76f,.78f,.80f);
+        drawUiIcon(left+panelW-54,rowY+11,4,false);
+        drawUiIcon(left+panelW-25,rowY+11,9,false);
     }
-    // Transform panel stays directly below the Outliner.
-    rect(left,transformTop,panelW,transformH,.048f,.050f,.054f);
-    rect(left,transformTop,panelW,34,.075f,.078f,.082f);
-    drawText(left+18,transformTop+13,"TRANSFORM",1.55f,.91f,.92f,.93f);
+    // Transform panel with Blender-like property tabs on the left.
+    rect(left,transformTop,panelW,transformH,.047f,.049f,.052f);
+    rect(left,transformTop,panelW,35,.075f,.078f,.082f);
+    rect(left+3,transformTop+3,39,29,.19f,.145f,.045f);
+    drawUiIcon(left+22,transformTop+17,5,true);
+    drawText(left+58,transformTop+12,"TRANSFORM",1.48f,.91f,.92f,.93f);
+    rect(left+3,transformTop+40,39,transformH-45,.035f,.037f,.040f);
+    for(int i=0;i<7;++i)drawUiIcon(left+22,transformTop+59+float(i)*39,i==0?5:i+2,i==0);
+    const float tx=left+55.0f,valueX=left+235.0f;
     if(selected>=0&&selected<int(objects.size())) {
         const auto& o=objects[size_t(selected)];
-        const float tx=left+22.0f, valueX=left+205.0f;
-        drawText(tx,transformTop+55,"LOCATION",1.22f,.74f,.76f,.78f);
-        drawText(tx+12,transformTop+81,"X",1.15f,.85f,.86f,.88f);drawText(valueX,transformTop+81,std::to_string(o.position.x),1.15f,.92f,.93f,.94f);
-        drawText(tx+12,transformTop+106,"Y",1.15f,.85f,.86f,.88f);drawText(valueX,transformTop+106,std::to_string(o.position.y),1.15f,.92f,.93f,.94f);
-        drawText(tx+12,transformTop+131,"Z",1.15f,.85f,.86f,.88f);drawText(valueX,transformTop+131,std::to_string(o.position.z),1.15f,.92f,.93f,.94f);
-        drawText(tx,transformTop+169,"ROTATION",1.22f,.74f,.76f,.78f);
-        drawText(tx+12,transformTop+195,"Y",1.15f,.85f,.86f,.88f);drawText(valueX,transformTop+195,std::to_string(o.rotationY),1.15f,.92f,.93f,.94f);
-        drawText(tx,transformTop+233,"SCALE",1.22f,.74f,.76f,.78f);
-        drawText(tx+12,transformTop+259,"XYZ",1.15f,.85f,.86f,.88f);drawText(valueX,transformTop+259,std::to_string(o.scale),1.15f,.92f,.93f,.94f);
-    }
-    // Properties replaces the old standalone modifier panel.
-    rect(left,propTop,panelW,propH,.048f,.050f,.054f);
-    rect(left,propTop,panelW,34,.075f,.078f,.082f);
-    drawText(left+18,propTop+13,"PROPERTIES",1.55f,.96f,.74f,.24f);
-    if(!modifierPropertiesExpanded) {
-        const char* categories[4]={"MODIFIERS","MATERIAL","TEXTURE","WORLD"};
-        for(int i=0;i<4;++i) {
-            float rowY=propTop+43.0f+float(i)*23.0f;
-            drawText(left+26,rowY+7,">",1.15f,.70f,.72f,.74f);
-            drawText(left+49,rowY+7,categories[i],1.15f,.86f,.87f,.88f);
+        drawText(tx,transformTop+56,"LOCATION:",1.12f,.78f,.80f,.82f);
+        const float vals[3]={o.position.x,o.position.y,o.position.z};
+        for(int i=0;i<3;++i) {
+            float yy=transformTop+77+float(i)*27;
+            rect(tx+24,yy-4,220,23,.070f,.073f,.077f);
+            drawText(tx+35,yy,"XYZ"[i],1.12f,.84f,.85f,.87f);
+            drawText(valueX,yy,std::to_string(vals[i]),1.12f,.94f,.95f,.96f);
+            drawText(left+panelW-25,yy,"L",.95f,.62f,.64f,.66f);
         }
-    } else {
-        drawText(left+25,propTop+53,"<  MODIFIERS",1.15f,.96f,.76f,.28f);
-        if(selected>=0&&selected<int(objects.size())) {
-            const auto& o=objects[size_t(selected)];
-            const float listTop=propTop+72.0f;
-            for(size_t mi=0;mi<o.modifiers.size()&&mi<5;++mi) {
-                const auto& mod=o.modifiers[mi];const float rowY=listTop+float(mi)*18.0f;
-                if(rowY+16>propTop+propH-4)break;
-                if(int(mi)==modifierSelection)rect(left+18,rowY-2,panelW-36,17,.20f,.145f,.045f);
-                const std::string label=std::string(mod.enabled?"ON  ":"OFF ")+
-                    (mod.type==ModifierType::Subdivision?"SUBDIVISION":
-                     mod.type==ModifierType::Solidify?"SOLIDIFY":
-                     mod.type==ModifierType::Mirror?"MIRROR X":"BEVEL");
-                drawText(left+48,rowY+3,label,1.02f,.82f,.84f,.86f);
-                if(mod.type==ModifierType::Subdivision)drawText(left+panelW-86,rowY+3,"LVL "+std::to_string(mod.levels),.98f,.72f,.74f,.76f);
-                else if(mod.type==ModifierType::Solidify)drawText(left+panelW-86,rowY+3,"TH "+std::to_string(mod.thickness),.98f,.72f,.74f,.76f);
-                else if(mod.type==ModifierType::Bevel)drawText(left+panelW-106,rowY+3,"W "+std::to_string(mod.width),.98f,.72f,.74f,.76f);
-            }
-            if(!o.modifiers.empty())drawText(left+22,propTop+propH-15,"CTRL +/- VALUE  [ ] SEGMENTS",.84f,.58f,.60f,.62f);
+        drawText(tx,transformTop+166,"ROTATION:",1.12f,.78f,.80f,.82f);
+        for(int i=0;i<3;++i) {
+            float yy=transformTop+187+float(i)*27;
+            rect(tx+24,yy-4,220,23,.070f,.073f,.077f);
+            drawText(tx+35,yy,"XYZ"[i],1.12f,.84f,.85f,.87f);
+            float v=i==1?o.rotationY:0.0f;
+            drawText(valueX,yy,std::to_string(v),1.12f,.94f,.95f,.96f);
+            drawText(left+panelW-25,yy,"L",.95f,.62f,.64f,.66f);
+        }
+        drawText(tx,transformTop+276,"SCALE:",1.12f,.78f,.80f,.82f);
+        for(int i=0;i<3;++i) {
+            float yy=transformTop+297+float(i)*27;
+            rect(tx+24,yy-4,220,23,.070f,.073f,.077f);
+            drawText(tx+35,yy,"XYZ"[i],1.12f,.84f,.85f,.87f);
+            drawText(valueX,yy,std::to_string(o.scale),1.12f,.94f,.95f,.96f);
+            drawText(left+panelW-25,yy,"L",.95f,.62f,.64f,.66f);
+        }
+    }
+    // Properties replaces the modifier-only panel; categories live in one tabbed area.
+    rect(left,propTop,panelW,propH,.047f,.049f,.052f);
+    rect(left,propTop,panelW,35,.075f,.078f,.082f);
+    rect(left+3,propTop+3,39,29,.19f,.145f,.045f);
+    drawUiIcon(left+22,propTop+17,5,true);
+    drawText(left+58,propTop+12,"PROPERTIES",1.48f,.96f,.74f,.24f);
+    rect(left+3,propTop+40,39,propH-44,.035f,.037f,.040f);
+    const int tabIcons[6]={5,1,2,8,9,4};
+    for(int i=0;i<6;++i)drawUiIcon(left+22,propTop+59+float(i)*31,tabIcons[i],i==0);
+    const char* categories[4]={"MODIFIERS","MATERIAL","TEXTURE","WORLD"};
+    for(int i=0;i<4;++i) {
+        float rowY=propTop+44.0f+float(i)*23.0f;
+        drawText(left+57,rowY+7,">",1.12f,.70f,.72f,.74f);
+        drawText(left+79,rowY+7,categories[i],1.10f,.86f,.87f,.88f);
+        drawUiIcon(left+220,rowY+7,i+1,false);
+        drawUiIcon(left+panelW-22,rowY+7,3,false);
+    }
+    if(modifierPropertiesExpanded&&selected>=0&&selected<int(objects.size())) {
+        const auto& o=objects[size_t(selected)];
+        const float listTop=propTop+142.0f;
+        for(size_t mi=0;mi<o.modifiers.size()&&mi<4;++mi) {
+            const auto& mod=o.modifiers[mi];const float rowY=listTop+float(mi)*18.0f;
+            if(rowY+16>propTop+propH-4)break;
+            if(int(mi)==modifierSelection)rect(left+57,rowY-2,panelW-70,17,.20f,.145f,.045f);
+            const std::string label=std::string(mod.enabled?"ON  ":"OFF ")+
+                (mod.type==ModifierType::Subdivision?"SUBDIVISION":
+                 mod.type==ModifierType::Solidify?"SOLIDIFY":
+                 mod.type==ModifierType::Mirror?"MIRROR X":"BEVEL");
+            drawText(left+79,rowY+3,label,.98f,.82f,.84f,.86f);
         }
     }
     glEnable(GL_DEPTH_TEST);glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
@@ -1453,7 +1551,7 @@ void mouseButton(GLFWwindow* w,int button,int action,int) {
         dragging=false;transformDragging=false;double x,y;glfwGetCursorPos(w,&x,&y);
         if(std::abs(x-pressX)<5&&std::abs(y-pressY)<5) {
             int width,height;glfwGetFramebufferSize(w,&width,&height);
-            if(editMode) { if(!selectEditModeAt(x,y,height)) selectEditComponentAt(x,y,viewportWidth,viewportHeight); } else selectAt(x,y,width,height);updateTitle(w);
+            if(!selectEditModeAt(x,y,height)&&editMode) selectEditComponentAt(x,y,viewportWidth,viewportHeight); else if(!editMode) selectAt(x,y,width,height);updateTitle(w);
         }
     }
 }
@@ -1636,7 +1734,7 @@ int main() {
     glEnable(GL_DEPTH_TEST);glDisable(GL_CULL_FACE);addObject(window,makeCube());
     while(!glfwWindowShouldClose(window)) {
         int width=1,height=1;glfwGetFramebufferSize(window,&width,&height);
-        viewportWidth=std::max(width-90-380,1);viewportHeight=std::max(height-145-43,1);viewportX=90;viewportY=145;
+        viewportWidth=std::max(width-90-380,1);viewportHeight=std::max(height-140-43,1);viewportX=90;viewportY=140;
         glViewport(0,0,width,height);glClearColor(.025f,.027f,.030f,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
         glViewport(viewportX,viewportY,viewportWidth,viewportHeight);
         glMatrixMode(GL_PROJECTION);glLoadIdentity();perspective(45,float(viewportWidth)/float(std::max(viewportHeight,1)),.1f,100);
