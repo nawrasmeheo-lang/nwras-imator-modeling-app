@@ -66,6 +66,10 @@ The workspace shell is organized before implementing the tools behind it:
 
 The mode dropdown remains compact. Contextual controls and panels are shown for the selected mode rather than exposing every mode's tools at once. These sections are currently UI scaffolding and labels, not implemented painting/sculpting engines or fully interactive property widgets.
 
+### Sculpt brushes (initial UI)
+
+The Sculpt Mode tool shelf now contains dedicated Draw and Smooth brush icons with a visible active selection. Clicking either entry changes the selected brush in the workspace. At this point this is brush selection and UI scaffolding only; mesh deformation and surface smoothing are not yet connected to pointer strokes.
+
 ## Workspace modes (Stage 7 foundation)
 
 The viewport header now uses a compact Blender-style mode dropdown instead of a row of permanent mode buttons. The selector includes:
