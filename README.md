@@ -66,9 +66,16 @@ The workspace shell is organized before implementing the tools behind it:
 
 The mode dropdown remains compact. Contextual controls and panels are shown for the selected mode rather than exposing every mode's tools at once. These sections are currently UI scaffolding and labels, not implemented painting/sculpting engines or fully interactive property widgets.
 
-### Sculpt brushes (initial UI)
+### Sculpt brushes (initial implementation)
 
-The Sculpt Mode tool shelf contains dedicated Draw, Smooth, Grab, and Inflate brush icons with a visible active selection. Clicking an entry changes the selected brush in the workspace. Grab and Inflate are UI selection scaffolding only at this stage; pointer-driven mesh deformation, surface smoothing, and brush radius/strength behavior are not yet connected.
+The Sculpt Mode tool shelf contains Draw, Smooth, Grab, and Inflate. **Grab** and **Inflate** now deform the selected object's editable control mesh while dragging in the viewport:
+- **Grab:** moves nearby control vertices in the camera's screen plane using a smooth radial falloff.
+- **Inflate:** moves nearby control vertices along their averaged vertex normals.
+- **Mouse wheel over the viewport:** changes brush radius (8–240 px).
+- **[ / ]:** decrease / increase radius.
+- **, / .:** decrease / increase strength (0.05–1.0).
+
+The brush cursor displays the current radius. Deformation is stored in the control mesh and therefore passes through the existing modifier evaluation stack. The current implementation is vertex-based and screen-space weighted; it does not yet perform occlusion-aware surface picking, dynamic topology, symmetry sculpting, undo strokes, or true surface-continuous brush sampling. Draw and Smooth remain selection/UI entries and are not yet connected to deformation.
 
 ## Workspace modes (Stage 7 foundation)
 
