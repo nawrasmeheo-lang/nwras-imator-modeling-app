@@ -23,7 +23,9 @@ A lightweight native 3D modeling application designed for modest hardware.
 - **Mouse wheel:** zoom.
 - **Home:** reset view.
 - **1 / 2 / 3 / 4:** add Cube / Sphere / Cylinder / Plane.
-- **Tab / Shift + Tab:** next / previous object.
+- **Tab:** enter or leave the initial Edit Mode.
+- **Shift + Tab:** previous object while in Object Mode.
+- **V / E / F:** choose Vertex / Edge / Face selection mode while in Edit Mode.
 - **Ctrl + D:** duplicate selected object.
 - **Delete / Backspace:** delete selected object.
 - **Esc:** exit.
@@ -50,6 +52,6 @@ sudo apt install build-essential cmake libgl1-mesa-dev xorg-dev
 C++ owns geometry, viewport rendering, and performance-critical modeling operations. Python is planned as an optional scripting/tool layer.
 
 
-### Mirror
+### Edit Mode (initial foundation)\n- Press `Tab` to enter or leave Edit Mode.\n- Press `V`, `E`, or `F` to switch the active component-selection mode.\n- This commit establishes the mode state and viewport indicator; mesh-component picking and topology operations are still under development.\n\n### Mirror
 - Press `M` to toggle a live, non-destructive mirror across the object's local X axis.
 - The mirrored half follows the object's transforms and is included in the selection outline.
