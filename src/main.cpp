@@ -23,6 +23,9 @@ bool editMode=false;
 enum class EditSelectionMode { Vertex, Edge, Face };
 EditSelectionMode editSelectionMode=EditSelectionMode::Vertex;
 int editSelection=-1;
+struct EditEdge { int a,b; };
+struct EditFace { int a,b,c; };
+struct EditTopology { std::vector<Vec3> vertices; std::vector<EditEdge> edges; std::vector<EditFace> faces; };
 int transformAxis=0;
 double transformStartX=0,transformStartY=0;
 Vec3 transformStartPosition{0,0,0};
@@ -205,6 +208,101 @@ int gizmoHit(double x,double y,int width,int height) {
     if(std::abs((x-cx)+(y-cy))<13&&x<cx-15&&x>cx-58&&y>cy+15&&y<cy+58)return 3;
     return 0;
 }
+
+EditTopology buildEditTopology(const MeshObject& obj) {
+    EditTopology topo;
+    auto vertexIndex=[&](const Vec3& p) {
+        for(size_t i=0;i<topo.vertices.size();++i) {
+            const Vec3& q=topo.vertices[i];
+            if(std::abs(p.x-q.x)<0.0001f&&std::abs(p.y-q.y)<0.0001f&&std::abs(p.z-q.z)<0.0001f)return int(i);
+        }
+        topo.vertices.push_back(p);return int(topo.vertices.size())-1;
+    };
+    auto addEdge=[&](int a,int b) {
+        if(a>b)std::swap(a,b);
+        for(const auto& e:topo.edges)if(e.a==a&&e.b==b)return;
+        topo.edges.push_back({a,b});
+    };
+    for(size_t i=0;i+2<obj.triangles.size();i+=3) {
+        int a=vertexIndex(obj.triangles[i]),b=vertexIndex(obj.triangles[i+1]),c=vertexIndex(obj.triangles[i+2]);
+        topo.faces.push_back({a,b,c});addEdge(a,b);addEdge(b,c);addEdge(c,a);
+    }
+    return topo;
+}
+Vec3 editPointWorld(const MeshObject& obj,const Vec3& p) {
+    const float a=obj.rotationY*PI/180.0f;
+    const float x=p.x*obj.scale,z=p.z*obj.scale;
+    return {obj.position.x+std::cos(a)*x+std::sin(a)*z,
+            obj.position.y+p.y*obj.scale,
+            obj.position.z-std::sin(a)*x+std::cos(a)*z};
+}
+void projectEditPoint(const MeshObject& obj,const Vec3& p,float& x,float& y,int w,int h) {
+    projectObject(editPointWorld(obj,p),x,y,w,h);
+}
+void drawEditComponents(int width,int height) {
+    if(!editMode||selected<0||selected>=int(objects.size()))return;
+    const auto& obj=objects[size_t(selected)];const auto topo=buildEditTopology(obj);
+    glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,width,height,0,-1,1);
+    glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();glDisable(GL_DEPTH_TEST);
+    if(editSelectionMode==EditSelectionMode::Vertex) {
+        glPointSize(8);glBegin(GL_POINTS);
+        for(size_t i=0;i<topo.vertices.size();++i) {
+            float x,y;projectEditPoint(obj,topo.vertices[i],x,y,width,height);
+            if(x<0)continue;
+            if(int(i)==editSelection)glColor3f(1.0f,.82f,.18f);else glColor3f(.22f,.82f,1.0f);
+            glVertex2f(x,y);
+        }glEnd();
+    } else if(editSelectionMode==EditSelectionMode::Edge) {
+        glLineWidth(3);glBegin(GL_LINES);
+        for(size_t i=0;i<topo.edges.size();++i) {
+            float ax,ay,bx,by;projectEditPoint(obj,topo.vertices[size_t(topo.edges[i].a)],ax,ay,width,height);
+            projectEditPoint(obj,topo.vertices[size_t(topo.edges[i].b)],bx,by,width,height);
+            if(ax<0||bx<0)continue;
+            if(int(i)==editSelection)glColor3f(1.0f,.82f,.18f);else glColor3f(.22f,.82f,1.0f);
+            glVertex2f(ax,ay);glVertex2f(bx,by);
+        }glEnd();
+    } else if(editSelection>=0&&editSelection<int(topo.faces.size())) {
+        const auto& face=topo.faces[size_t(editSelection)];float ax,ay,bx,by,cx,cy;
+        projectEditPoint(obj,topo.vertices[size_t(face.a)],ax,ay,width,height);
+        projectEditPoint(obj,topo.vertices[size_t(face.b)],bx,by,width,height);
+        projectEditPoint(obj,topo.vertices[size_t(face.c)],cx,cy,width,height);
+        glColor4f(1.0f,.72f,.12f,.38f);glBegin(GL_TRIANGLES);
+        glVertex2f(ax,ay);glVertex2f(bx,by);glVertex2f(cx,cy);glEnd();
+    }
+    glEnable(GL_DEPTH_TEST);glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
+}
+bool selectEditComponentAt(double x,double y,int width,int height) {
+    if(!editMode||selected<0||selected>=int(objects.size()))return false;
+    const auto& obj=objects[size_t(selected)];const auto topo=buildEditTopology(obj);
+    double best=editSelectionMode==EditSelectionMode::Vertex?14.0*14.0:12.0*12.0;
+    int hit=-1;
+    if(editSelectionMode==EditSelectionMode::Vertex) {
+        for(size_t i=0;i<topo.vertices.size();++i) {
+            float sx,sy;projectEditPoint(obj,topo.vertices[i],sx,sy,width,height);
+            double dx=x-sx,dy=y-sy,d=dx*dx+dy*dy;if(sx>=0&&d<best){best=d;hit=int(i);}
+        }
+    } else if(editSelectionMode==EditSelectionMode::Edge) {
+        for(size_t i=0;i<topo.edges.size();++i) {
+            float ax,ay,bx,by;projectEditPoint(obj,topo.vertices[size_t(topo.edges[i].a)],ax,ay,width,height);
+            projectEditPoint(obj,topo.vertices[size_t(topo.edges[i].b)],bx,by,width,height);
+            const double vx=bx-ax,vy=by-ay,len=vx*vx+vy*vy;
+            const double t=len>0?std::clamp(((x-ax)*vx+(y-ay)*vy)/len,0.0,1.0):0.0;
+            const double dx=x-(ax+t*vx),dy=y-(ay+t*vy),d=dx*dx+dy*dy;
+            if(ax>=0&&bx>=0&&d<best){best=d;hit=int(i);}
+        }
+    } else {
+        for(size_t i=0;i<topo.faces.size();++i) {
+            const auto& face=topo.faces[i];float ax,ay,bx,by,cx,cy;
+            projectEditPoint(obj,topo.vertices[size_t(face.a)],ax,ay,width,height);
+            projectEditPoint(obj,topo.vertices[size_t(face.b)],bx,by,width,height);
+            projectEditPoint(obj,topo.vertices[size_t(face.c)],cx,cy,width,height);
+            const double px=(ax+bx+cx)/3.0,py=(ay+by+cy)/3.0,dx=x-px,dy=y-py,d=dx*dx+dy*dy;
+            if(ax>=0&&bx>=0&&cx>=0&&d<best){best=d;hit=int(i);}
+        }
+    }
+    editSelection=hit;return hit>=0;
+}
+
 void drawEditOverlay(int width,int height) {
     if(!editMode || selected<0 || selected>=int(objects.size())) return;
     const auto& obj=objects[size_t(selected)];
@@ -303,7 +401,7 @@ void mouseButton(GLFWwindow* w,int button,int action,int) {
         dragging=false;transformDragging=false;double x,y;glfwGetCursorPos(w,&x,&y);
         if(std::abs(x-pressX)<5&&std::abs(y-pressY)<5) {
             int width,height;glfwGetFramebufferSize(w,&width,&height);
-            if(editMode) selectEditModeAt(x,y,height); else selectAt(x,y,width,height);updateTitle(w);
+            if(editMode) { if(!selectEditModeAt(x,y,height)) selectEditComponentAt(x,y,width,height); } else selectAt(x,y,width,height);updateTitle(w);
         }
     }
 }
@@ -367,7 +465,7 @@ int main() {
         glMatrixMode(GL_PROJECTION);glLoadIdentity();perspective(45,float(width)/float(std::max(height,1)),.1f,100);
         glMatrixMode(GL_MODELVIEW);glLoadIdentity();glTranslatef(0,-.25f,-distance);glRotatef(pitch,1,0,0);glRotatef(yaw,0,1,0);
         drawGrid();for(size_t i=0;i<objects.size();++i)drawObject(objects[i],int(i)==selected);
-        drawOutliner(width,height);drawTransformGizmo(width,height);drawEditOverlay(width,height);drawEditModeButtons(width,height);
+        drawOutliner(width,height);drawTransformGizmo(width,height);drawEditComponents(width,height);drawEditOverlay(width,height);drawEditModeButtons(width,height);
         glfwSwapBuffers(window);glfwPollEvents();
     }
     glfwDestroyWindow(window);glfwTerminate();return 0;
