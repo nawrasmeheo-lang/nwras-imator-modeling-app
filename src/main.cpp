@@ -1385,7 +1385,7 @@ void drawOutliner(int width,int height) {
                 const auto& mod=o.modifiers[mi];const float rowY=listTop+float(mi)*18.0f;
                 if(rowY+16>propTop+propH-4)break;
                 if(int(mi)==modifierSelection)rect(left+18,rowY-2,panelW-36,17,.20f,.145f,.045f);
-                const std::string label=(mod.enabled?"ON  ":"OFF ")+
+                const std::string label=std::string(mod.enabled?"ON  ":"OFF ")+
                     (mod.type==ModifierType::Subdivision?"SUBDIVISION":
                      mod.type==ModifierType::Solidify?"SOLIDIFY":
                      mod.type==ModifierType::Mirror?"MIRROR X":"BEVEL");
