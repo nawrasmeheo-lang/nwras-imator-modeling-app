@@ -26,6 +26,10 @@ A lightweight native 3D modeling application designed for modest hardware.
 - **Tab:** enter or leave the initial Edit Mode.
 - **Shift + Tab:** previous object while in Object Mode.
 - **V / E / F:** choose Vertex / Edge / Face selection mode while in Edit Mode.
+- **Shift + E:** extrude the selected face (Face mode).
+- **I:** inset the selected face (Face mode).
+- **J:** merge the selected vertex into its nearest neighbour (Vertex mode).
+- **K:** fill a closed boundary loop from a selected boundary edge (Edge mode).
 - **Ctrl + D:** duplicate selected object.
 - **Delete / Backspace:** delete selected object.
 - **Esc:** exit.
@@ -59,4 +63,4 @@ C++ owns geometry, viewport rendering, and performance-critical modeling operati
 
 ### Edit Mode component selection
 
-Press `Tab` to enter Edit Mode. The three visible buttons on the left edge of the viewport switch between `VERTEX`, `EDGE`, and `FACE`; the active mode is highlighted. Click a visible mesh component to select it: vertices are shown as cyan points, edges as cyan lines, and the selected component is highlighted in gold. Face selection now groups adjacent coplanar triangles into a polygon where a shared triangulation edge can be identified, and the selected polygon is highlighted as a whole. This is a reconstruction from the current triangle buffer, not yet a persistent editable polygon mesh; some generated surfaces (especially curved or fan-triangulated regions) remain represented as multiple smaller faces. Keyboard shortcuts `V`, `E`, and `F` remain available. Topology editing operations such as Extrude, Inset, Merge, and Fill are not implemented yet.
+Press `Tab` to enter Edit Mode. The three visible buttons on the left edge of the viewport switch between `VERTEX`, `EDGE`, and `FACE`; the active mode is highlighted. Click a visible mesh component to select it: vertices are shown as cyan points, edges as cyan lines, and the selected component is highlighted in gold. Face selection now groups adjacent coplanar triangles into a polygon where a shared triangulation edge can be identified, and the selected polygon is highlighted as a whole. This is a reconstruction from the current triangle buffer, not yet a persistent editable polygon mesh; some generated surfaces (especially curved or fan-triangulated regions) remain represented as multiple smaller faces. Keyboard shortcuts `V`, `E`, and `F` remain available. Initial topology operations are available: `Shift + E` extrudes the selected face along its normal, `I` insets the selected face, `J` merges the selected vertex into its nearest vertex, and `K` fills a closed boundary loop when an edge on that loop is selected. These operations rebuild the triangle render buffer from reconstructed polygons; the mesh is not yet stored as a persistent editable polygon data structure, and the merge target is automatically the nearest vertex.
