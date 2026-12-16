@@ -64,10 +64,14 @@ Modifiers are evaluated non-destructively for viewport rendering; Edit Mode cont
 - **Ctrl + 3:** add a non-destructive X Mirror modifier (only one Mirror entry is added).
 - **Ctrl + Alt + 3:** toggle the Mirror modifier on/off.
 - **Ctrl + Shift + 3:** remove the Mirror modifier.
+- **Ctrl + 4:** add a non-destructive Bevel modifier. It bevels eligible manifold edges in the evaluated mesh.
+- **Ctrl + Alt + 4:** toggle the last Bevel modifier on/off.
+- **Ctrl + Shift + 4:** remove the last Bevel modifier.
+- Select a Bevel row, then **Ctrl + Plus / Equals** or **Ctrl + Minus** to adjust width (0.01–0.45); use **Ctrl + ]** / **Ctrl + [** to adjust segments (1–8).
 - **Ctrl + Alt + 2:** toggle the last Solidify modifier on/off.
 - **Ctrl + Shift + 2:** remove the last Solidify modifier.
 
-The modifier list, enabled state, and selected row are shown in the Outliner properties area. Click a modifier row to select it. Use Ctrl + Plus / Equals or Ctrl + Minus to adjust its value: Subdivision levels stay between 1 and 2, while Solidify thickness changes in 0.05 steps within 0.01–1.0. Use Ctrl + Page Up / Page Down to move the selected modifier up or down in the stack. Modifiers are evaluated in stack order. Subdivision is capped at two levels for older integrated GPUs. Mirror reflects the evaluated mesh across local X and welds vertices that lie on the mirror plane; it currently has no clipping or bisect option. Project persistence is planned for the file-format stage.
+The modifier list, enabled state, and selected row are shown in the Outliner properties area. Click a modifier row to select it. Use Ctrl + Plus / Equals or Ctrl + Minus to adjust its value: Subdivision levels stay between 1 and 2, while Solidify thickness changes in 0.05 steps within 0.01–1.0. Use Ctrl + Page Up / Page Down to move the selected modifier up or down in the stack. Modifiers are evaluated in stack order. Subdivision is capped at two levels for older integrated GPUs. Mirror reflects the evaluated mesh across local X and welds vertices that lie on the mirror plane; it currently has no clipping or bisect option. Bevel is evaluated non-destructively across manifold edges shared by exactly two faces, with width and segment controls; to keep the older integrated GPUs responsive, it skips source meshes with more than 256 edges. Bevel corners and dense/non-manifold meshes may therefore need manual edge beveling instead. Project persistence is planned for the file-format stage.
 
 ## Shared add-on architecture
 
