@@ -141,7 +141,7 @@ MeshObject makeCylinder() {
     }return m;
 }
 void updateTitle(GLFWwindow* w) {
-    std::string t="Nwras Imator | Modeling | Objects: "+std::to_string(objects.size());
+    std::string t="Nwras Imator | Modeling | صُنعت بواسطة نورس | Objects: "+std::to_string(objects.size());
     if(selected>=0&&selected<static_cast<int>(objects.size()))t+=" | Selected: "+objects[size_t(selected)].name;
     glfwSetWindowTitle(w,t.c_str());
 }
@@ -597,8 +597,9 @@ void drawEditOverlay(int width,int height) {
     const auto& obj=objects[size_t(selected)];
     glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,width,height,0,-1,1);
     glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();glDisable(GL_DEPTH_TEST);
-    rect(12,12,220,52,.08f,.12f,.17f);
-    drawText(22,21,"EDIT MODE",1.8f,.95f,.78f,.35f);
+    rect(12,12,220,52,.075f,.078f,.085f);
+    rect(12,12,3,52,.95f,.68f,.18f);
+    drawText(22,21,"EDIT MODE",1.8f,.98f,.76f,.28f);
     const char* mode=editSelectionMode==EditSelectionMode::Vertex?"VERTEX":editSelectionMode==EditSelectionMode::Edge?"EDGE":"FACE";
     drawText(22,43,mode,1.35f,.65f,.85f,1.0f);
     glEnable(GL_DEPTH_TEST);glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
@@ -614,10 +615,10 @@ void drawEditModeButtons(int width,int height) {
                           (i==1&&editSelectionMode==EditSelectionMode::Edge)||
                           (i==2&&editSelectionMode==EditSelectionMode::Face);
         const float y=y0+float(i)*(h+gap);
-        rect(x,y,w,h,active?.20f:.10f,active?.36f:.13f,active?.52f:.17f);
-        rect(x,y,w,2.0f,active?.95f:.28f,active?.72f:.32f,active?.28f:.40f);
+        rect(x,y,w,h,active?.25f:.085f,active?.19f:.095f,active?.065f:.11f);
+        rect(x,y,w,2.0f,active?.98f:.25f,active?.72f:.28f,active?.24f:.32f);
         drawText(x+13.0f,y+11.0f,labels[i],1.65f,
-                 active?1.0f:.72f,active?1.0f:.78f,active?.72f:.86f);
+                 active?1.0f:.70f,active?.84f:.72f,active?.48f:.76f);
     }
 }
 bool selectEditModeAt(double x,double y,int height) {
@@ -634,6 +635,18 @@ bool selectEditModeAt(double x,double y,int height) {
     return true;
 }
 
+void drawBrandFooter(int width,int height) {
+    const float left=float(width)-214.0f;
+    glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,width,height,0,-1,1);
+    glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();glDisable(GL_DEPTH_TEST);
+    rect(left,float(height)-38.0f,214.0f,38.0f,.045f,.048f,.052f);
+    rect(left,float(height)-38.0f,214.0f,1.5f,.78f,.52f,.12f);
+    rect(left+12.0f,float(height)-29.0f,22.0f,22.0f,.82f,.56f,.12f);
+    drawText(left+18.0f,float(height)-24.0f,"N",1.9f,.055f,.055f,.06f);
+    drawText(left+43.0f,float(height)-23.0f,"MADE BY NAWRAS",1.25f,.96f,.75f,.32f);
+    glEnable(GL_DEPTH_TEST);glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
+}
+
 void drawOutliner(int width,int height) {
     const float panelW=214.0f, left=float(width)-panelW;
     glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,width,height,0,-1,1);
@@ -646,9 +659,9 @@ void drawOutliner(int width,int height) {
     for(size_t i=0;i<objects.size();++i) {
         float y=54.0f+float(i)*29.0f;
         if(y+25>height)break;
-        if(int(i)==selected)rect(left+7,y,panelW-14,25,.22f,.27f,.36f);
+        if(int(i)==selected)rect(left+7,y,panelW-14,25,.23f,.18f,.075f);
         rect(left+16,y+8,9,9,.34f,.62f,.88f);
-        drawText(left+34,y+7,objects[i].name,1.55f,int(i)==selected?1.0f:.72f,int(i)==selected?.83f:.76f,int(i)==selected?.58f:.84f);
+        drawText(left+34,y+7,objects[i].name,1.55f,int(i)==selected?1.0f:.72f,int(i)==selected?.82f:.76f,int(i)==selected?.48f:.84f);
     }
     rect(left+10,float(height)-79,panelW-20,1,.22f,.25f,.31f);
     drawText(left+14,float(height)-65,"CLICK TO SELECT",1.15f,.58f,.65f,.75f);
@@ -766,7 +779,7 @@ int main() {
         glMatrixMode(GL_PROJECTION);glLoadIdentity();perspective(45,float(width)/float(std::max(height,1)),.1f,100);
         glMatrixMode(GL_MODELVIEW);glLoadIdentity();glTranslatef(0,-.25f,-distance);glRotatef(pitch,1,0,0);glRotatef(yaw,0,1,0);
         drawGrid();for(size_t i=0;i<objects.size();++i)drawObject(objects[i],int(i)==selected);
-        drawOutliner(width,height);drawTransformGizmo(width,height);drawEditComponents(width,height);drawEditOverlay(width,height);drawEditModeButtons(width,height);
+        drawOutliner(width,height);drawBrandFooter(width,height);drawTransformGizmo(width,height);drawEditComponents(width,height);drawEditOverlay(width,height);drawEditModeButtons(width,height);
         glfwSwapBuffers(window);glfwPollEvents();
     }
     glfwDestroyWindow(window);glfwTerminate();return 0;
