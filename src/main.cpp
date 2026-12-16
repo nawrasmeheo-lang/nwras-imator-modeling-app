@@ -64,11 +64,22 @@ int meshVertex(MeshObject& m,const Vec3& p) {
     m.topology.vertices.push_back(p);
     return int(m.topology.vertices.size())-1;
 }
+void rebuildTopologyEdges(EditTopology& topology) {
+    topology.edges.clear();
+    for(const auto& face:topology.faces)for(size_t i=0;i<face.vertices.size();++i) {
+        int a=face.vertices[i],b=face.vertices[(i+1)%face.vertices.size()];
+        if(a>b)std::swap(a,b);
+        bool exists=false;
+        for(const auto& edge:topology.edges)if(edge.a==a&&edge.b==b){exists=true;break;}
+        if(!exists)topology.edges.push_back({a,b});
+    }
+}
 void polygon(MeshObject& m,const std::vector<Vec3>& points) {
     if(points.size()<3)return;
     EditFace face;
     for(const Vec3& p:points)face.vertices.push_back(meshVertex(m,p));
     m.topology.faces.push_back(face);
+    rebuildTopologyEdges(m.topology);
     const Vec3& a=points[0];
     for(size_t i=1;i+1<points.size();++i) {
         m.triangles.push_back(a);
@@ -323,6 +334,7 @@ bool validateTopology(const EditTopology& topo) {
 void rebuildMeshFromTopology(MeshObject& obj,const EditTopology& topo) {
     if(!validateTopology(topo))return;
     obj.topology=topo;
+    rebuildTopologyEdges(obj.topology);
     obj.topologyInitialized=true;
     obj.triangles.clear();
     for(const auto& face:topo.faces) {
