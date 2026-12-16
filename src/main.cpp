@@ -14,12 +14,14 @@ struct Vec3 { float x,y,z; };
 struct EditEdge { int a,b; };
 struct EditFace { std::vector<int> vertices; };
 struct EditTopology { std::vector<Vec3> vertices; std::vector<EditEdge> edges; std::vector<EditFace> faces; };
-enum class ModifierType { Subdivision, Solidify, Mirror };
+enum class ModifierType { Subdivision, Solidify, Mirror, Bevel };
 struct MeshModifier {
     ModifierType type=ModifierType::Subdivision;
     bool enabled=true;
     int levels=1;
     float thickness=0.1f;
+    float width=0.1f;
+    int segments=2;
 };
 struct MeshObject {
     std::string name;
@@ -33,6 +35,7 @@ struct MeshObject {
 };
 void projectEditPoint(const MeshObject& obj,const Vec3& p,float& x,float& y,int w,int h);
 const std::vector<Vec3>& evaluatedMeshTriangles(const MeshObject& obj);
+EditTopology bevelTopologyAll(const EditTopology& source,float width,int segments);
 std::vector<MeshObject> objects;
 int selected=0;
 float yaw=-35.0f,pitch=28.0f,distance=9.0f;
@@ -749,6 +752,8 @@ const std::vector<Vec3>& evaluatedMeshTriangles(const MeshObject& obj) {
             evaluated=solidifyTopology(evaluated,modifier.thickness);
         } else if(modifier.type==ModifierType::Mirror) {
             evaluated=mirrorTopologyX(evaluated);
+        } else if(modifier.type==ModifierType::Bevel) {
+            evaluated=bevelTopologyAll(evaluated,modifier.width,modifier.segments);
         }
     }
     obj.evaluatedTriangles.clear();
@@ -878,14 +883,14 @@ bool loopCutSelectedEdge(MeshObject& obj,int& selection,int cuts=1) {
     selection=-1;
     return true;
 }
-bool bevelSelectedEdge(MeshObject& obj,int& selection,int segments=1) {
+bool bevelSelectedEdge(MeshObject& obj,int& selection,int segments=1,float width=.20f) {
     EditTopology topo=buildEditTopology(obj);
     if(selection<0||selection>=int(topo.edges.size()))return false;
     const EditEdge edge=topo.edges[size_t(selection)];
     const auto adjacent=edgeFaces(topo,edge.a,edge.b);
     if(adjacent.size()!=2)return false;
     segments=std::clamp(segments,1,8);
-    constexpr float width=.20f;
+    width=std::clamp(width,.01f,.45f);
     EditTopology result;result.vertices=topo.vertices;
     std::array<std::array<int,2>,2> cuts{};
     std::vector<std::pair<std::pair<int,int>,int>> edgeCuts;
@@ -941,6 +946,24 @@ bool bevelSelectedEdge(MeshObject& obj,int& selection,int segments=1) {
         result.faces.push_back({{rowA[size_t(i)],rowB[size_t(i)],rowB[size_t(i+1)],rowA[size_t(i+1)]}});
     if(!validateTopology(result))return false;
     rebuildMeshFromTopology(obj,result);selection=-1;return true;
+}
+EditTopology bevelTopologyAll(const EditTopology& source,float width,int segments) {
+    if(source.faces.empty())return source;
+    const auto originalEdges=source.edges;
+    MeshObject working;working.topology=source;working.topologyInitialized=true;
+    for(const auto& edge:originalEdges) {
+        EditTopology current=buildEditTopology(working);
+        int selectedEdge=-1;
+        for(size_t i=0;i<current.edges.size();++i) {
+            const auto& candidate=current.edges[i];
+            if((candidate.a==edge.a&&candidate.b==edge.b)||(candidate.a==edge.b&&candidate.b==edge.a)) {selectedEdge=int(i);break;}
+        }
+        if(selectedEdge<0)continue;
+        if(edgeFaces(current,edge.a,edge.b).size()!=2)continue;
+        bevelSelectedEdge(working,selectedEdge,segments,width);
+    }
+    EditTopology result=buildEditTopology(working);
+    return validateTopology(result)?result:source;
 }
 bool knifeCutFaceBetweenScreenPoints(MeshObject& obj,int& selection,double sx,double sy,double ex,double ey) {
     EditTopology topo=buildEditTopology(obj);
@@ -1332,9 +1355,11 @@ void drawOutliner(int width,int height) {
             const std::string label=std::string(int(mi)==modifierSelection?"> ":"  ")+
                 (mod.enabled?"[ON] ":"[OFF] ")+
                 (mod.type==ModifierType::Subdivision?"SUBDIV ":
-                 mod.type==ModifierType::Solidify?"SOLIDIFY ":"MIRROR X")+
+                 mod.type==ModifierType::Solidify?"SOLIDIFY ":
+                 mod.type==ModifierType::Mirror?"MIRROR X ":"BEVEL ")+
                 (mod.type==ModifierType::Subdivision?"LVL "+std::to_string(mod.levels):
-                 mod.type==ModifierType::Solidify?"TH "+std::to_string(mod.thickness):"");
+                 mod.type==ModifierType::Solidify?"TH "+std::to_string(mod.thickness):
+                 mod.type==ModifierType::Bevel?"W "+std::to_string(mod.width)+" S "+std::to_string(mod.segments):"");
             drawText(left+14,rowY+2,label,1.02f,.90f,.85f,.72f);
         }
         if(!o.modifiers.empty())drawText(left+14,propTop+255+float(std::min<size_t>(o.modifiers.size(),5))*19.0f+5,
@@ -1455,10 +1480,11 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
         return;
     }
     if(selected>=0&&selected<int(objects.size())&&(mods&GLFW_MOD_CONTROL)&&
-       (k==GLFW_KEY_1||k==GLFW_KEY_2||k==GLFW_KEY_3)) {
+       (k==GLFW_KEY_1||k==GLFW_KEY_2||k==GLFW_KEY_3||k==GLFW_KEY_4)) {
         auto& stack=objects[size_t(selected)].modifiers;
         const ModifierType type=k==GLFW_KEY_1?ModifierType::Subdivision:
-            k==GLFW_KEY_2?ModifierType::Solidify:ModifierType::Mirror;
+            k==GLFW_KEY_2?ModifierType::Solidify:
+            k==GLFW_KEY_3?ModifierType::Mirror:ModifierType::Bevel;
         if(mods&GLFW_MOD_SHIFT) {
             for(auto it=stack.end();it!=stack.begin();) {
                 --it;if(it->type==type){stack.erase(it);break;}
@@ -1471,9 +1497,11 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
             else it->levels=std::min(it->levels+1,2);
         } else if(type==ModifierType::Solidify) {
             stack.push_back({ModifierType::Solidify,true,1,.1f});
-        } else {
+        } else if(type==ModifierType::Mirror) {
             const bool exists=std::any_of(stack.begin(),stack.end(),[](const MeshModifier& m){return m.type==ModifierType::Mirror;});
             if(!exists)stack.push_back({ModifierType::Mirror,true,1,.1f});
+        } else {
+            stack.push_back({ModifierType::Bevel,true,1,.1f,.10f,2});
         }
         modifierSelection=stack.empty()?-1:int(stack.size())-1;
         objects[size_t(selected)].evaluationDirty=true;
@@ -1487,13 +1515,19 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
             if(k==GLFW_KEY_EQUAL||k==GLFW_KEY_KP_ADD) {
                 if(mod.type==ModifierType::Subdivision)mod.levels=std::min(mod.levels+1,2);
                 else if(mod.type==ModifierType::Solidify)mod.thickness=std::min(mod.thickness+.05f,1.0f);
+                else if(mod.type==ModifierType::Bevel)mod.width=std::min(mod.width+.02f,.45f);
                 else return;
                 obj.evaluationDirty=true;return;
             }
             if(k==GLFW_KEY_MINUS||k==GLFW_KEY_KP_SUBTRACT) {
                 if(mod.type==ModifierType::Subdivision)mod.levels=std::max(mod.levels-1,1);
                 else if(mod.type==ModifierType::Solidify)mod.thickness=std::max(mod.thickness-.05f,.01f);
+                else if(mod.type==ModifierType::Bevel)mod.width=std::max(mod.width-.02f,.01f);
                 else return;
+                obj.evaluationDirty=true;return;
+            }
+            if(mod.type==ModifierType::Bevel&&(k==GLFW_KEY_LEFT_BRACKET||k==GLFW_KEY_RIGHT_BRACKET)) {
+                mod.segments=std::clamp(mod.segments+(k==GLFW_KEY_RIGHT_BRACKET?1:-1),1,8);
                 obj.evaluationDirty=true;return;
             }
             if(k==GLFW_KEY_PAGE_UP||k==GLFW_KEY_PAGE_DOWN) {
