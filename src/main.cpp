@@ -1616,7 +1616,7 @@ void drawOutliner(int width,int height) {
             appMode==AppMode::TexturePaint?"<  IMAGE SLOTS":
             appMode==AppMode::VertexPaint?"<  COLOR ATTRIBUTES":
             appMode==AppMode::Edit?"<  MESH DATA":"<  MODIFIERS",1.10f,.96f,.74f,.24f);
-        if(selected>=0&&selected<int(objects.size())) {
+        if(appMode==AppMode::Object&&selected>=0&&selected<int(objects.size())) {
             const auto& o=objects[size_t(selected)];
             const float listTop=propTop+72.0f;
             for(size_t mi=0;mi<o.modifiers.size()&&mi<5;++mi) {
@@ -1631,6 +1631,27 @@ void drawOutliner(int width,int height) {
                 if(mod.type==ModifierType::Subdivision)drawText(left+panelW-105,rowY+3,"LVL "+std::to_string(mod.levels),.90f,.72f,.74f,.76f);
                 else if(mod.type==ModifierType::Solidify)drawText(left+panelW-105,rowY+3,"TH "+std::to_string(mod.thickness),.90f,.72f,.74f,.76f);
                 else if(mod.type==ModifierType::Bevel)drawText(left+panelW-105,rowY+3,"W "+std::to_string(mod.width),.90f,.72f,.74f,.76f);
+            }
+        } else {
+            const char* entries[5]={
+                appMode==AppMode::Sculpt?"DRAW  SMOOTH  CLAY  GRAB":
+                appMode==AppMode::WeightPaint?"GROUP  1  GROUP  2":
+                appMode==AppMode::TexturePaint?"BASE COLOR IMAGE  |  UV":
+                appMode==AppMode::VertexPaint?"COLOR ATTRIBUTE  |  ACTIVE":
+                "VERTEX  EDGE  FACE",
+                appMode==AppMode::Sculpt?"CREASE  FLATTEN  PINCH":
+                appMode==AppMode::WeightPaint?"ADD  SUBTRACT  BLUR":
+                appMode==AppMode::TexturePaint?"IMAGE TEXTURE  |  STENCIL":
+                appMode==AppMode::VertexPaint?"COLOR PICKER  |  BLEND":
+                "EXTRUDE  INSET  BEVEL",
+                "RADIUS  |  STRENGTH  |  FALLOFF",
+                "SYMMETRY X  |  Y  |  Z",
+                "ADVANCED SETTINGS"
+            };
+            for(int i=0;i<5;++i) {
+                float yy=propTop+78+float(i)*22;
+                if(yy+16>propTop+propH-3)break;
+                drawText(left+70,yy,entries[i],.92f,.78f,.80f,.82f);
             }
         }
     }
