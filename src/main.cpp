@@ -948,7 +948,7 @@ bool bevelSelectedEdge(MeshObject& obj,int& selection,int segments=1,float width
     rebuildMeshFromTopology(obj,result);selection=-1;return true;
 }
 EditTopology bevelTopologyAll(const EditTopology& source,float width,int segments) {
-    if(source.faces.empty())return source;
+    if(source.faces.empty()||source.edges.size()>256)return source;
     const auto originalEdges=source.edges;
     MeshObject working;working.topology=source;working.topologyInitialized=true;
     for(const auto& edge:originalEdges) {
