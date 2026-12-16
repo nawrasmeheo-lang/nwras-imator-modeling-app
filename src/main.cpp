@@ -45,6 +45,8 @@ enum class TransformTool { Move, Rotate, Scale };
 TransformTool activeTool=TransformTool::Move;
 bool transformDragging=false;
 enum class AppMode { Object, Edit, Sculpt, WeightPaint, TexturePaint, VertexPaint };
+enum class SculptBrush { Draw, Smooth };
+SculptBrush activeSculptBrush=SculptBrush::Draw;
 AppMode appMode=AppMode::Object;
 bool modeDropdownOpen=false;
 bool editMode=false;
@@ -1267,6 +1269,26 @@ void drawSelectionModeIcon(float cx,float cy,int mode,bool active) {
         glEnd();glLineWidth(1.0f);
     }
 }
+void drawSculptBrushIcon(float cx,float cy,SculptBrush brush,bool active) {
+    const float r=active?1.0f:.72f,g=active?.72f:.76f,b=active?.18f:.82f;
+    glColor3f(r,g,b);glLineWidth(active?2.2f:1.7f);
+    if(brush==SculptBrush::Draw) {
+        // Brush tip pressing into a sculpt surface, with a small raised stroke.
+        glBegin(GL_LINES);
+        glVertex2f(cx-8,cy+7);glVertex2f(cx-2,cy+1);
+        glVertex2f(cx-2,cy+1);glVertex2f(cx+2,cy-5);
+        glVertex2f(cx+2,cy-5);glVertex2f(cx+7,cy-8);
+        glVertex2f(cx-9,cy+8);glVertex2f(cx+9,cy+8);
+        glEnd();
+        glBegin(GL_LINE_STRIP);glVertex2f(cx-7,cy+4);glVertex2f(cx-2,cy+1);glVertex2f(cx+2,cy+2);glVertex2f(cx+7,cy-2);glEnd();
+    } else {
+        // Three gently converging contour lines represent surface smoothing.
+        glBegin(GL_LINE_STRIP);glVertex2f(cx-9,cy-5);glVertex2f(cx-4,cy-2);glVertex2f(cx,cy-1);glVertex2f(cx+4,cy-2);glVertex2f(cx+9,cy-5);glEnd();
+        glBegin(GL_LINE_STRIP);glVertex2f(cx-9,cy);glVertex2f(cx-4,cy+2);glVertex2f(cx,cy+3);glVertex2f(cx+4,cy+2);glVertex2f(cx+9,cy);glEnd();
+        glBegin(GL_LINE_STRIP);glVertex2f(cx-7,cy+6);glVertex2f(cx-3,cy+7);glVertex2f(cx,cy+7);glVertex2f(cx+3,cy+7);glVertex2f(cx+7,cy+6);glEnd();
+    }
+    glLineWidth(1.0f);
+}
 void drawUiIcon(float cx,float cy,int kind,bool active=false) {
     const float r=active?1.0f:.76f,g=active?.72f:.78f,b=active?.18f:.82f;
     glColor3f(r,g,b);glLineWidth(active?2.2f:1.7f);
@@ -1394,13 +1416,12 @@ void drawToolShelf(int width,int height) {
     rect(8,viewportY,77,float(height)-viewportY-55,.032f,.034f,.037f);
     const int objectTools[11]={0,7,3,4,5,10,6,8,1,11,9};
     const int editTools[11]={0,1,7,3,4,5,8,10,6,9,11};
-    const int sculptTools[10]={0,4,9,8,2,7,10,1,5,11};
+    const SculptBrush sculptTools[2]={SculptBrush::Draw,SculptBrush::Smooth};
     const int weightTools[8]={0,1,4,9,8,7,10,11};
     const int textureTools[8]={0,1,8,9,4,7,10,11};
     const int vertexTools[8]={0,1,8,9,4,7,10,11};
     const int* kinds=objectTools;int count=11;
     if(appMode==AppMode::Edit)kinds=editTools;
-    else if(appMode==AppMode::Sculpt){kinds=sculptTools;count=10;}
     else if(appMode==AppMode::WeightPaint){kinds=weightTools;count=8;}
     else if(appMode==AppMode::TexturePaint){kinds=textureTools;count=8;}
     else if(appMode==AppMode::VertexPaint){kinds=vertexTools;count=8;}
@@ -1408,10 +1429,32 @@ void drawToolShelf(int width,int height) {
         float y=float(viewportY)+12.0f+float(i)*54.0f;
         bool active=appMode==AppMode::Object&&
             ((i==2&&activeTool==TransformTool::Move)||(i==3&&activeTool==TransformTool::Rotate)||(i==4&&activeTool==TransformTool::Scale));
-        rect(15,y,63,46,active?.22f:.065f,active?.15f:.073f,active?.04f:.085f);
-        drawUiIcon(46.5f,y+23,kinds[i],active);
+        if(appMode==AppMode::Sculpt) {
+            const SculptBrush brush=sculptTools[i];
+            active=(activeSculptBrush==brush);
+            rect(15,y,63,46,active?.22f:.065f,active?.15f:.073f,active?.04f:.085f);
+            drawSculptBrushIcon(46.5f,y+16,brush,active);
+            drawText(25,y+29,brush==SculptBrush::Draw?"DRAW":"SMOOTH",.82f,
+                     active?1.0f:.70f,active?.78f:.73f,active?.30f:.76f);
+        } else {
+            rect(15,y,63,46,active?.22f:.065f,active?.15f:.073f,active?.04f:.085f);
+            drawUiIcon(46.5f,y+23,kinds[i],active);
+        }
     }
     glEnable(GL_DEPTH_TEST);glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
+}
+bool selectSculptBrushAt(double x,double y) {
+    if(appMode!=AppMode::Sculpt||x<15||x>78)return false;
+    const float firstY=float(viewportY)+12.0f;
+    for(int i=0;i<2;++i) {
+        const float top=firstY+float(i)*54.0f;
+        if(y>=top&&y<=top+46.0f) {
+            activeSculptBrush=i==0?SculptBrush::Draw:SculptBrush::Smooth;
+            std::cout<<"Sculpt brush: "<<(activeSculptBrush==SculptBrush::Draw?"Draw":"Smooth")<<" (UI selection only)\\n";
+            return true;
+        }
+    }
+    return false;
 }
 bool selectEditModeAt(double x,double y,int) {
     if(y>=92&&y<=134&&x>=17&&x<=241){modeDropdownOpen=!modeDropdownOpen;return true;}
@@ -1711,7 +1754,10 @@ void mouseButton(GLFWwindow* w,int button,int action,int) {
         dragging=false;transformDragging=false;double x,y;glfwGetCursorPos(w,&x,&y);
         if(std::abs(x-pressX)<5&&std::abs(y-pressY)<5) {
             int width,height;glfwGetFramebufferSize(w,&width,&height);
-            if(!selectEditModeAt(x,y,height)&&editMode) selectEditComponentAt(x,y,viewportWidth,viewportHeight); else if(!editMode) selectAt(x,y,width,height);updateTitle(w);
+            if(selectSculptBrushAt(x,y)) { /* brush selection handled by the Sculpt shelf */ }
+            else if(!selectEditModeAt(x,y,height)&&editMode) selectEditComponentAt(x,y,viewportWidth,viewportHeight);
+            else if(!editMode&&appMode!=AppMode::Sculpt) selectAt(x,y,width,height);
+            updateTitle(w);
         }
     }
 }
