@@ -34,6 +34,8 @@ struct MeshObject {
     Vec3 position{0,1,0}; float rotationY=0.0f; float scale=1.0f; bool mirrorX=false;
 };
 void projectEditPoint(const MeshObject& obj,const Vec3& p,float& x,float& y,int w,int h);
+Vec3 editPointWorld(const MeshObject& obj,const Vec3& p);
+bool applySculptStroke(MeshObject& obj,double cx,double cy,double dx,double dy,SculptBrush brush,float radius,float strength);
 const std::vector<Vec3>& evaluatedMeshTriangles(const MeshObject& obj);
 EditTopology bevelTopologyAll(const EditTopology& source,float width,int segments);
 std::vector<MeshObject> objects;
@@ -47,6 +49,9 @@ bool transformDragging=false;
 enum class AppMode { Object, Edit, Sculpt, WeightPaint, TexturePaint, VertexPaint };
 enum class SculptBrush { Draw, Smooth, Grab, Inflate };
 SculptBrush activeSculptBrush=SculptBrush::Draw;
+bool sculptStrokeActive=false;
+double sculptCursorX=0,sculptCursorY=0,sculptStrokeLastX=0,sculptStrokeLastY=0;
+float sculptBrushRadius=72.0f,sculptBrushStrength=.35f;
 AppMode appMode=AppMode::Object;
 bool modeDropdownOpen=false;
 bool editMode=false;
@@ -1165,6 +1170,67 @@ Vec3 editPointWorld(const MeshObject& obj,const Vec3& p) {
 void projectEditPoint(const MeshObject& obj,const Vec3& p,float& x,float& y,int w,int h) {
     projectObject(editPointWorld(obj,p),x,y,w,h);
 }
+bool applySculptStroke(MeshObject& obj,double cx,double cy,double dx,double dy,SculptBrush brush,float radius,float strength) {
+    if(brush!=SculptBrush::Grab&&brush!=SculptBrush::Inflate)return false;
+    if(!obj.topologyInitialized){obj.topology=buildEditTopology(obj);obj.topologyInitialized=true;}
+    EditTopology& topo=obj.topology;
+    if(topo.vertices.empty()||radius<2.0f)return false;
+    strength=std::clamp(strength,0.0f,1.0f);
+    const float moveLength=std::sqrt(float(dx*dx+dy*dy));
+    if(moveLength<0.05f||strength<=0.0f)return false;
+    std::vector<Vec3> normals;
+    if(brush==SculptBrush::Inflate) {
+        normals.assign(topo.vertices.size(),Vec3{0,0,0});
+        for(const auto& face:topo.faces) {
+            if(face.vertices.size()<3)continue;
+            Vec3 n{0,0,0};
+            for(size_t i=0;i<face.vertices.size();++i) {
+                const Vec3& a=topo.vertices[size_t(face.vertices[i])];
+                const Vec3& b=topo.vertices[size_t(face.vertices[(i+1)%face.vertices.size()])];
+                n.x+=(a.y-b.y)*(a.z+b.z);n.y+=(a.z-b.z)*(a.x+b.x);n.z+=(a.x-b.x)*(a.y+b.y);
+            }
+            for(int index:face.vertices){auto& v=normals[size_t(index)];v.x+=n.x;v.y+=n.y;v.z+=n.z;}
+        }
+    }
+    const float yr=yaw*PI/180.0f,pr=pitch*PI/180.0f;
+    const Vec3 cameraRight{std::cos(yr),0,std::sin(yr)};
+    const Vec3 cameraUp{-std::sin(yr)*std::sin(pr),std::cos(pr),std::cos(yr)*std::sin(pr)};
+    bool changed=false;
+    for(size_t i=0;i<topo.vertices.size();++i) {
+        const Vec3 p=topo.vertices[i];float sx,sy;
+        projectEditPoint(obj,p,sx,sy,viewportWidth,viewportHeight);
+        if(sx<0||sx>viewportX+viewportWidth||sy<viewportY||sy>viewportY+viewportHeight)continue;
+        const float d=std::hypot(float(sx-cx),float(sy-cy));
+        if(d>=radius)continue;
+        const float t=1.0f-d/radius;
+        const float weight=t*t*(3.0f-2.0f*t)*strength;
+        if(weight<=0.0001f)continue;
+        Vec3 deltaLocal{0,0,0};
+        if(brush==SculptBrush::Grab) {
+            const Vec3 world=editPointWorld(obj,p);
+            const float z1=-std::sin(yr)*world.x+std::cos(yr)*world.z;
+            const float z2=std::sin(pr)*world.y+std::cos(pr)*z1-distance;
+            const float depth=std::max(.2f,-z2);
+            const float worldPerPixel=2.0f*depth*std::tan(22.5f*PI/180.0f)/float(std::max(viewportHeight,1));
+            Vec3 dw{(cameraRight.x*float(dx)-cameraUp.x*float(dy))*worldPerPixel*weight,
+                    (cameraRight.y*float(dx)-cameraUp.y*float(dy))*worldPerPixel*weight,
+                    (cameraRight.z*float(dx)-cameraUp.z*float(dy))*worldPerPixel*weight};
+            const float a=-obj.rotationY*PI/180.0f;
+            const float scale=std::max(obj.scale,.001f);
+            deltaLocal={(std::cos(a)*dw.x+std::sin(a)*dw.z)/scale,dw.y/scale,
+                        (-std::sin(a)*dw.x+std::cos(a)*dw.z)/scale};
+        } else {
+            Vec3 n=normals[i];float len=std::sqrt(n.x*n.x+n.y*n.y+n.z*n.z);
+            if(len<1e-8f)continue;
+            const float step=std::clamp(moveLength,.5f,24.0f)*.006f*weight/std::max(obj.scale,.001f);
+            deltaLocal={n.x/len*step,n.y/len*step,n.z/len*step};
+        }
+        topo.vertices[i].x+=deltaLocal.x;topo.vertices[i].y+=deltaLocal.y;topo.vertices[i].z+=deltaLocal.z;
+        changed=true;
+    }
+    if(changed)obj.evaluationDirty=true;
+    return changed;
+}
 void drawEditComponents(int width,int height) {
     if(!editMode||selected<0||selected>=int(objects.size()))return;
     const auto& obj=objects[size_t(selected)];const auto topo=buildEditTopology(obj);
@@ -1611,8 +1677,12 @@ void drawOutliner(int width,int height) {
         drawText(tx,transformTop+274,"EXTRUDE  INSET  BEVEL  LOOP CUT",.86f,.70f,.72f,.74f);
     } else if(appMode==AppMode::Sculpt) {
         drawText(tx,transformTop+56,"BRUSH SETTINGS",1.12f,.96f,.76f,.28f);
-        const char* rows[5]={"RADIUS","STRENGTH","FALLOFF","NORMAL RADIUS","AUTO SMOOTH"};
-        for(int i=0;i<5;++i) {
+        drawText(tx,transformTop+88,"RADIUS: "+std::to_string(int(sculptBrushRadius))+" PX",1.05f,.84f,.86f,.88f);
+        drawText(tx,transformTop+116,"STRENGTH: "+std::to_string(sculptBrushStrength),1.05f,.84f,.86f,.88f);
+        drawText(tx,transformTop+150,"[ ]  RADIUS",1.0f,.70f,.72f,.74f);
+        drawText(tx,transformTop+176,", .  STRENGTH",1.0f,.70f,.72f,.74f);
+        const char* rows[5]={"FALLOFF","NORMAL RADIUS","AUTO SMOOTH"};
+        for(int i=0;i<3;++i) {
             float yy=transformTop+82+float(i)*39;
             drawText(tx,yy,rows[i],.96f,.79f,.81f,.83f);
             rect(tx+125,yy-5,165,22,.070f,.073f,.077f);
@@ -1759,6 +1829,13 @@ void selectAt(double x,double y,int width,int height) {
 void framebufferSize(GLFWwindow*,int w,int h){glViewport(0,0,w,std::max(h,1));}
 void mouseButton(GLFWwindow* w,int button,int action,int) {
     if(button!=GLFW_MOUSE_BUTTON_LEFT)return;
+    if(action==GLFW_PRESS&&appMode==AppMode::Sculpt&&selected>=0&&selected<int(objects.size())) {
+        glfwGetCursorPos(w,&lastX,&lastY);sculptCursorX=lastX;sculptCursorY=lastY;
+        if(lastX>=viewportX&&lastX<=viewportX+viewportWidth&&lastY>=viewportY&&lastY<=viewportY+viewportHeight) {
+            sculptStrokeActive=true;sculptStrokeLastX=lastX;sculptStrokeLastY=lastY;dragging=false;transformDragging=false;return;
+        }
+    }
+    if(action==GLFW_RELEASE&&sculptStrokeActive){sculptStrokeActive=false;dragging=false;return;}
     if(action==GLFW_PRESS){
         glfwGetCursorPos(w,&lastX,&lastY);pressX=lastX;pressY=lastY;
         if(knifeDrawing){knifeStartX=knifeEndX=lastX;knifeStartY=knifeEndY=lastY;dragging=false;transformDragging=false;return;}
@@ -1788,6 +1865,13 @@ void mouseButton(GLFWwindow* w,int button,int action,int) {
     }
 }
 void cursorMove(GLFWwindow* w,double x,double y) {
+    sculptCursorX=x;sculptCursorY=y;
+    if(sculptStrokeActive&&selected>=0&&selected<int(objects.size())) {
+        if(x>=viewportX&&x<=viewportX+viewportWidth&&y>=viewportY&&y<=viewportY+viewportHeight)
+            applySculptStroke(objects[size_t(selected)],x,y,x-sculptStrokeLastX,y-sculptStrokeLastY,
+                              activeSculptBrush,sculptBrushRadius,sculptBrushStrength);
+        sculptStrokeLastX=x;sculptStrokeLastY=y;return;
+    }
     if(knifeDrawing){knifeEndX=x;knifeEndY=y;return;}
     if(transformDragging&&selected>=0&&selected<int(objects.size())) {
         auto& obj=objects[size_t(selected)];float dx=float(x-transformStartX),dy=float(y-transformStartY);
@@ -1805,7 +1889,14 @@ void cursorMove(GLFWwindow* w,double x,double y) {
     if(!dragging)return;
     yaw+=float(x-lastX)*.45f;pitch=std::clamp(pitch+float(y-lastY)*.35f,-85.0f,85.0f);lastX=x;lastY=y;
 }
-void scroll(GLFWwindow*,double,double y){if(knifeDrawing)return;if(loopCutModal){if(y>0)loopCutCount=std::min(loopCutCount+int(std::ceil(y)),32);else if(y<0)loopCutCount=std::max(loopCutCount-int(std::ceil(-y)),1);return;}if(bevelModal){if(y>0)bevelSegments=std::min(bevelSegments+int(std::ceil(y)),8);else if(y<0)bevelSegments=std::max(bevelSegments-int(std::ceil(-y)),1);return;}distance=std::clamp(distance-float(y)*.7f,3.0f,35.0f);}
+void scroll(GLFWwindow* w,double,double y){
+    if(appMode==AppMode::Sculpt&&!sculptStrokeActive) {
+        double x=0,cy=0;glfwGetCursorPos(w,&x,&cy);
+        if(x>=viewportX&&x<=viewportX+viewportWidth&&cy>=viewportY&&cy<=viewportY+viewportHeight) {
+            sculptBrushRadius=std::clamp(sculptBrushRadius-float(y)*5.0f,8.0f,240.0f);return;
+        }
+    }
+    if(knifeDrawing)return;if(loopCutModal){if(y>0)loopCutCount=std::min(loopCutCount+int(std::ceil(y)),32);else if(y<0)loopCutCount=std::max(loopCutCount-int(std::ceil(-y)),1);return;}if(bevelModal){if(y>0)bevelSegments=std::min(bevelSegments+int(std::ceil(y)),8);else if(y<0)bevelSegments=std::max(bevelSegments-int(std::ceil(-y)),1);return;}distance=std::clamp(distance-float(y)*.7f,3.0f,35.0f);}
 void key(GLFWwindow* w,int k,int,int action,int mods) {
     if(action!=GLFW_PRESS&&action!=GLFW_REPEAT)return;
     if(k==GLFW_KEY_ESCAPE) {
@@ -1818,6 +1909,12 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
     // Keep the knife interaction modal: unrelated shortcuts must not change
     // selection, tools, or scene objects while the user is drawing a cut.
     if(knifeDrawing)return;
+    if(appMode==AppMode::Sculpt) {
+        if(k==GLFW_KEY_LEFT_BRACKET){sculptBrushRadius=std::max(8.0f,sculptBrushRadius-5.0f);return;}
+        if(k==GLFW_KEY_RIGHT_BRACKET){sculptBrushRadius=std::min(240.0f,sculptBrushRadius+5.0f);return;}
+        if(k==GLFW_KEY_COMMA){sculptBrushStrength=std::max(.05f,sculptBrushStrength-.05f);return;}
+        if(k==GLFW_KEY_PERIOD){sculptBrushStrength=std::min(1.0f,sculptBrushStrength+.05f);return;}
+    }
     if(bevelModal) {
         if(k==GLFW_KEY_ENTER||k==GLFW_KEY_KP_ENTER) {
             if(selected>=0&&selected<int(objects.size())&&bevelSelectedEdge(objects[size_t(selected)],editSelection,bevelSegments))
