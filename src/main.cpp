@@ -37,7 +37,7 @@ int transformAxis=0;
 double transformStartX=0,transformStartY=0;
 Vec3 transformStartPosition{0,0,0};
 float transformStartRotation=0,transformStartScale=1;
-int viewportWidth=862,viewportHeight=720;
+int viewportWidth=786,viewportHeight=570,viewportX=76,viewportY=112;
 
 void perspective(float fov,float aspect,float nearPlane,float farPlane) {
     float top=nearPlane*std::tan(fov*PI/360.0f),right=top*aspect;
@@ -226,8 +226,8 @@ void projectObject(const Vec3& p,float& sx,float& sy,int width,int height) {
     float y1=std::cos(pr)*p.y-std::sin(pr)*z1-0.25f;
     float z2=std::sin(pr)*p.y+std::cos(pr)*z1-distance;
     if(z2>=-0.1f){sx=-1000;sy=-1000;return;}
-    sx=float(width)*.5f+(f/aspect*x1/(-z2))*float(width)*.5f;
-    sy=float(height)*.5f-(f*y1/(-z2))*float(height)*.5f;
+    sx=float(viewportX)+float(width)*.5f+(f/aspect*x1/(-z2))*float(width)*.5f;
+    sy=float(viewportY)+float(height)*.5f-(f*y1/(-z2))*float(height)*.5f;
 }
 void drawTransformGizmo(int width,int height) {
     if(selected<0||selected>=int(objects.size()))return;
@@ -595,62 +595,64 @@ bool selectEditComponentAt(double x,double y,int width,int height) {
 void drawViewportHeader(int width,int height) {
     glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,width,height,0,-1,1);
     glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();glDisable(GL_DEPTH_TEST);
-    rect(0,0,float(width),34,.035f,.037f,.041f);
-    drawText(14,12,"FILE   EDIT   VIEW   SELECT   MESH   TOOLS   MODIFIERS   HELP",1.35f,.72f,.74f,.77f);
-    rect(0,35,float(width),42,.055f,.057f,.061f);
-    const char* tools[10]={"G","R","S","X","C","P","M","B","I","F"};
-    for(int i=0;i<10;++i) {
-        float x=14.0f+float(i)*39.0f;
-        rect(x,42,31,28,.085f,.088f,.092f);
-        drawText(x+11,51,tools[i],1.55f,.88f,.67f,.25f);
+    rect(0,0,float(width),30,.035f,.036f,.039f);
+    drawText(18,10,"FILE     EDIT     VIEW     SELECT     MESH     TOOLS     MODIFIERS     RENDER     HELP",1.35f,.83f,.83f,.82f);
+    rect(0,31,float(width),43,.055f,.056f,.060f);
+    const char* icons[18]={"O","S","U","R","G","-","C","X","P","M","B","I","F","L","O","T","P","F"};
+    for(int i=0;i<18;++i) {
+        float x=16.0f+float(i)*43.0f;
+        rect(x,37,35,31,.085f,.087f,.091f);
+        drawText(x+12,48,icons[i],1.8f,.91f,.65f,.19f);
     }
+    rect(viewportX,78,float(width)-viewportX-238,34,.035f,.037f,.041f);
     if(editMode) {
-        rect(14,86,116,27,.105f,.091f,.055f);
-        rect(14,86,2,27,.91f,.64f,.18f);
-        drawText(24,96,"EDIT MODE",1.35f,.98f,.75f,.25f);
+        rect(viewportX+12,82,140,27,.105f,.086f,.035f);
+        drawText(viewportX+25,91,"EDIT MODE",1.45f,.98f,.75f,.20f);
         const char* labels[3]={"V","E","F"};
         for(int i=0;i<3;++i) {
-            bool active=(i==0&&editSelectionMode==EditSelectionMode::Vertex)||
-                        (i==1&&editSelectionMode==EditSelectionMode::Edge)||
-                        (i==2&&editSelectionMode==EditSelectionMode::Face);
-            float x=140.0f+float(i)*34.0f;
-            rect(x,86,28,27,active?.16f:.085f,active?.12f:.095f,active?.045f:.11f);
-            drawText(x+10,96,labels[i],1.55f,active?1.0f:.68f,active?.82f:.72f,active?.35f:.76f);
+            bool active=(i==0&&editSelectionMode==EditSelectionMode::Vertex)||(i==1&&editSelectionMode==EditSelectionMode::Edge)||(i==2&&editSelectionMode==EditSelectionMode::Face);
+            float x=viewportX+160.0f+float(i)*34.0f;
+            rect(x,82,28,27,active?.18f:.075f,active?.13f:.08f,active?.035f:.09f);
+            drawText(x+10,91,labels[i],1.65f,active?1.0f:.70f,active?.82f:.72f,active?.30f:.75f);
         }
-    } else {
-        drawText(18,98,"OBJECT MODE",1.35f,.69f,.72f,.75f);
-    }
+    } else drawText(viewportX+14,91,"OBJECT MODE",1.4f,.75f,.76f,.75f);
+    drawText(viewportX+14,121,"USER PERSPECTIVE",1.25f,.80f,.81f,.82f);
     glEnable(GL_DEPTH_TEST);glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
 }
 void drawToolShelf(int width,int height) {
     glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,width,height,0,-1,1);
     glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();glDisable(GL_DEPTH_TEST);
-    rect(5,122,43,float(height)-170,.045f,.047f,.051f);
-    const char* tools[6]={"G","R","S","M","E","K"};
-    for(int i=0;i<6;++i) {
-        float y=132.0f+float(i)*42.0f;
-        rect(11,y,31,31,(i==int(activeTool))?.18f:.085f,(i==int(activeTool))?.13f:.088f,(i==int(activeTool))?.05f:.10f);
-        drawText(22,y+11,tools[i],1.7f,.91f,.68f,.25f);
+    rect(4,112,68,float(height)-162,.035f,.037f,.041f);
+    const char* tools[10]={"T","G","R","S","M","B","E","I","K","F"};
+    for(int i=0;i<10;++i) {
+        float y=122.0f+float(i)*43.0f;
+        bool active=(i==1&&activeTool==TransformTool::Move)||(i==2&&activeTool==TransformTool::Rotate)||(i==3&&activeTool==TransformTool::Scale);
+        rect(13,y,49,39,active?.20f:.075f,active?.14f:.078f,active?.035f:.09f);
+        drawText(31,y+14,tools[i],1.9f,.94f,.67f,.18f);
     }
     glEnable(GL_DEPTH_TEST);glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
 }
 bool selectEditModeAt(double x,double y,int) {
-    if(!editMode||y<86||y>113||x<140||x>238)return false;
-    int index=int((x-140)/34.0);
+    if(!editMode||y<82||y>109||x<viewportX+160||x>viewportX+262)return false;
+    int index=int((x-(viewportX+160))/34.0);
     if(index<0||index>2)return false;
     editSelectionMode=index==0?EditSelectionMode::Vertex:index==1?EditSelectionMode::Edge:EditSelectionMode::Face;
     editSelection=-1;return true;
 }
 
 void drawBrandFooter(int width,int height) {
-    const float left=float(width)-214.0f;
+    const float left=float(width)-330.0f;
     glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,width,height,0,-1,1);
     glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();glDisable(GL_DEPTH_TEST);
-    rect(left,float(height)-38.0f,214.0f,38.0f,.045f,.048f,.052f);
-    rect(left,float(height)-38.0f,214.0f,1.5f,.78f,.52f,.12f);
-    rect(left+12.0f,float(height)-29.0f,22.0f,22.0f,.82f,.56f,.12f);
-    drawText(left+18.0f,float(height)-24.0f,"N",1.9f,.055f,.055f,.06f);
-    drawText(left+43.0f,float(height)-23.0f,"MADE BY NAWRAS",1.25f,.96f,.75f,.32f);
+    rect(0,float(height)-43.0f,float(width),43.0f,.025f,.027f,.030f);
+    rect(0,float(height)-43.0f,float(width),1.2f,.24f,.20f,.10f);
+    drawText(18,float(height)-28.0f,"VERTEX   |   EDGE   |   FACE",1.55f,.94f,.77f,.30f);
+    rect(left,float(height)-38.0f,330.0f,38.0f,.045f,.048f,.052f);
+    rect(left,float(height)-38.0f,330.0f,1.5f,.78f,.52f,.12f);
+    rect(left+12.0f,float(height)-31.0f,24.0f,24.0f,.82f,.56f,.12f);
+    drawText(left+19.0f,float(height)-25.0f,"N",1.9f,.055f,.055f,.06f);
+    drawText(left+45.0f,float(height)-25.0f,"MADE BY NAWRAS",1.25f,.96f,.75f,.32f);
+    drawText(left+190.0f,float(height)-25.0f,"|  NAWRAS IMATOR",1.1f,.86f,.68f,.27f);
     glEnable(GL_DEPTH_TEST);glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
 }
 
@@ -658,40 +660,46 @@ void drawOutliner(int width,int height) {
     const float panelW=238.0f,left=float(width)-panelW;
     glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,width,height,0,-1,1);
     glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();glDisable(GL_DEPTH_TEST);
-    rect(left,0,panelW,float(height),.052f,.055f,.060f);
-    rect(left,0,1,float(height),.19f,.20f,.21f);
-    rect(left,0,panelW,31,.075f,.078f,.083f);
-    drawText(left+13,11,"OUTLINER",1.55f,.88f,.88f,.86f);
-    drawText(left+panelW-30,11,"...",1.7f,.86f,.65f,.22f);
-    rect(left+9,38,panelW-18,22,.075f,.078f,.083f);
-    drawText(left+17,46,"SEARCH",1.15f,.48f,.51f,.54f);
-    drawText(left+13,78,"V  SCENE COLLECTION",1.25f,.70f,.72f,.72f);
-    drawText(left+26,101,"V  COLLECTION",1.25f,.80f,.81f,.79f);
+    rect(left,0,panelW,float(height),.045f,.047f,.050f);
+    rect(left,0,1,float(height),.20f,.21f,.22f);
+    rect(left,0,panelW,34,.075f,.077f,.081f);
+    drawText(left+12,12,"OUTLINER",1.65f,.90f,.90f,.88f);
+    drawText(left+panelW-45,12,"O  +",1.45f,.93f,.69f,.20f);
+    rect(left+9,41,panelW-18,25,.075f,.078f,.082f);
+    drawText(left+17,50,"SEARCH",1.2f,.53f,.54f,.56f);
+    drawText(left+13,81,"V  SCENE COLLECTION",1.3f,.77f,.78f,.78f);
+    drawText(left+28,106,"V  COLLECTION",1.3f,.85f,.85f,.83f);
     for(size_t i=0;i<objects.size();++i) {
-        float y=119.0f+float(i)*25.0f;if(y+23>height*.55f)break;
-        if(int(i)==selected)rect(left+8,y,panelW-16,23,.25f,.18f,.055f);
-        drawText(left+39,y+7,"[ ]",1.25f,.73f,.62f,.28f);
-        drawText(left+63,y+7,objects[i].name,1.3f,
-                 int(i)==selected?1.0f:.76f,int(i)==selected?.84f:.77f,int(i)==selected?.43f:.78f);
-        drawText(left+panelW-24,y+7,"O",1.2f,.62f,.65f,.66f);
+        float y=128.0f+float(i)*27.0f;if(y+25>height*.52f)break;
+        if(int(i)==selected)rect(left+7,y,panelW-14,25,.43f,.29f,.035f);
+        drawText(left+43,y+8,"[]",1.4f,.91f,.67f,.18f);
+        drawText(left+68,y+8,objects[i].name,1.35f,
+                 int(i)==selected?1.0f:.82f,int(i)==selected?.91f:.83f,int(i)==selected?.60f:.82f);
+        drawText(left+panelW-27,y+8,"O",1.35f,.75f,.76f,.76f);
     }
-    const float propTop=std::max(260.0f,float(height)*.55f);
-    rect(left+8,propTop,panelW-16,1,.20f,.21f,.22f);
-    drawText(left+14,propTop+17,"TRANSFORM",1.45f,.91f,.68f,.24f);
-    drawText(left+14,propTop+43,"LOCATION",1.2f,.70f,.72f,.73f);
-    drawText(left+14,propTop+65,"X      Y      Z",1.2f,.55f,.58f,.60f);
-    drawText(left+14,propTop+91,"ROTATION",1.2f,.70f,.72f,.73f);
-    drawText(left+14,propTop+113,"X      Y      Z",1.2f,.55f,.58f,.60f);
-    drawText(left+14,propTop+139,"SCALE",1.2f,.70f,.72f,.73f);
-    drawText(left+14,propTop+161,"X      Y      Z",1.2f,.55f,.58f,.60f);
+    const float propTop=std::max(285.0f,float(height)*.53f);
+    rect(left+8,propTop,panelW-16,1,.22f,.23f,.24f);
+    rect(left,propTop+2,panelW,34,.075f,.077f,.081f);
+    drawText(left+14,propTop+13,"+  TRANSFORM",1.55f,.96f,.70f,.18f);
+    drawText(left+14,propTop+49,"LOCATION",1.25f,.80f,.81f,.80f);
+    if(selected>=0&&selected<int(objects.size())) {
+        const auto& o=objects[size_t(selected)];
+        drawText(left+14,propTop+69,"X",1.2f,.91f,.91f,.91f);drawText(left+60,propTop+69,std::to_string(int(o.position.x)),1.2f,.95f,.95f,.95f);
+        drawText(left+14,propTop+89,"Y",1.2f,.91f,.91f,.91f);drawText(left+60,propTop+89,std::to_string(int(o.position.y)),1.2f,.95f,.95f,.95f);
+        drawText(left+14,propTop+109,"Z",1.2f,.91f,.91f,.91f);drawText(left+60,propTop+109,std::to_string(int(o.position.z)),1.2f,.95f,.95f,.95f);
+        drawText(left+14,propTop+139,"ROTATION",1.25f,.80f,.81f,.80f);
+        drawText(left+14,propTop+159,"Y",1.2f,.91f,.91f,.91f);drawText(left+60,propTop+159,std::to_string(int(o.rotationY)),1.2f,.95f,.95f,.95f);
+        drawText(left+14,propTop+189,"SCALE",1.25f,.80f,.81f,.80f);
+        drawText(left+14,propTop+209,"XYZ",1.2f,.91f,.91f,.91f);drawText(left+60,propTop+209,std::to_string(int(o.scale*100))+"%",1.2f,.95f,.95f,.95f);
+    }
     glEnable(GL_DEPTH_TEST);glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
 }
 void selectAt(double x,double y,int width,int height) {
     if(editMode) return;
     const float panelLeft=float(width)-238.0f;
     if(x>=panelLeft) {
-        int row=int((y-119.0)/25.0);
-        if(row>=0&&row<static_cast<int>(objects.size())&&y>=119.0+row*25.0&&y<142.0+row*25.0)selected=row;
+        int row=int((y-128.0)/27.0);
+        if(row>=0&&row<static_cast<int>(objects.size())&&y>=128.0+row*27.0&&y<153.0+row*27.0)selected=row;
         return;
     }
     double best=48.0*48.0;int hit=-1;
@@ -784,7 +792,7 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
 int main() {
     if(!glfwInit()){std::cerr<<"Could not initialize GLFW. Check your graphics drivers.\n";return 1;}
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR,2);glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR,1);glfwWindowHint(GLFW_DEPTH_BITS,24);
-    GLFWwindow* window=glfwCreateWindow(1100,720,"Nwras Imator | Modeling Viewport",nullptr,nullptr);
+    GLFWwindow* window=glfwCreateWindow(1400,850,"Nwras Imator | Modeling Viewport",nullptr,nullptr);
     if(!window){std::cerr<<"Could not create an OpenGL window. OpenGL 2.1 or newer is required.\n";glfwTerminate();return 1;}
     glfwMakeContextCurrent(window);glfwSwapInterval(1);
     glfwSetFramebufferSizeCallback(window,framebufferSize);glfwSetMouseButtonCallback(window,mouseButton);
@@ -792,9 +800,10 @@ int main() {
     glEnable(GL_DEPTH_TEST);glDisable(GL_CULL_FACE);addObject(window,makeCube());
     while(!glfwWindowShouldClose(window)) {
         int width=1,height=1;glfwGetFramebufferSize(window,&width,&height);
-        viewportWidth=std::max(width-238,1);viewportHeight=height;
-        glViewport(0,0,viewportWidth,height);glClearColor(.045f,.047f,.052f,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
-        glMatrixMode(GL_PROJECTION);glLoadIdentity();perspective(45,float(viewportWidth)/float(std::max(height,1)),.1f,100);
+        viewportWidth=std::max(width-76-238,1);viewportHeight=std::max(height-112-43,1);viewportX=76;viewportY=112;
+        glViewport(0,0,width,height);glClearColor(.025f,.027f,.030f,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+        glViewport(viewportX,viewportY,viewportWidth,viewportHeight);
+        glMatrixMode(GL_PROJECTION);glLoadIdentity();perspective(45,float(viewportWidth)/float(std::max(viewportHeight,1)),.1f,100);
         glMatrixMode(GL_MODELVIEW);glLoadIdentity();glTranslatef(0,-.25f,-distance);glRotatef(pitch,1,0,0);glRotatef(yaw,0,1,0);
         drawGrid();for(size_t i=0;i<objects.size();++i)drawObject(objects[i],int(i)==selected);
         glViewport(0,0,width,height);
