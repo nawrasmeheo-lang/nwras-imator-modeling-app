@@ -48,3 +48,8 @@ sudo apt install build-essential cmake libgl1-mesa-dev xorg-dev
 
 ## Architecture
 C++ owns geometry, viewport rendering, and performance-critical modeling operations. Python is planned as an optional scripting/tool layer.
+
+
+### Mirror
+- Press `M` to toggle a live, non-destructive mirror across the object's local X axis.
+- The mirrored half follows the object's transforms and is included in the selection outline.
