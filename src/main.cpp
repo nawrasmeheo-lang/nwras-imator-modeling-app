@@ -231,7 +231,7 @@ void projectObject(const Vec3& p,float& sx,float& sy,int width,int height) {
 }
 void drawTransformGizmo(int width,int height) {
     if(selected<0||selected>=int(objects.size()))return;
-    float cx,cy;projectObject(objects[size_t(selected)].position,cx,cy,viewportWidth,height);
+    float cx,cy;projectObject(objects[size_t(selected)].position,cx,cy,viewportWidth,viewportHeight);
     if(cx<0||cx>width-214||cy<0||cy>height)return;
     glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,width,height,0,-1,1);
     glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();glDisable(GL_DEPTH_TEST);
@@ -258,7 +258,7 @@ void drawTransformGizmo(int width,int height) {
 }
 int gizmoHit(double x,double y,int width,int height) {
     if(selected<0||selected>=int(objects.size()))return 0;
-    float cx,cy;projectObject(objects[size_t(selected)].position,cx,cy,width,height);
+    float cx,cy;projectObject(objects[size_t(selected)].position,cx,cy,viewportWidth,viewportHeight);
     if(activeTool==TransformTool::Rotate) {
         double d=std::hypot(x-cx,y-cy);return d>29&&d<48?4:0;
     }
@@ -513,7 +513,7 @@ void drawEditComponents(int width,int height) {
     if(editSelectionMode==EditSelectionMode::Vertex) {
         glPointSize(8);glBegin(GL_POINTS);
         for(size_t i=0;i<topo.vertices.size();++i) {
-            float x,y;projectEditPoint(obj,topo.vertices[i],x,y,viewportWidth,height);
+            float x,y;projectEditPoint(obj,topo.vertices[i],x,y,viewportWidth,viewportHeight);
             if(x<0)continue;
             if(int(i)==editSelection)glColor3f(1.0f,.82f,.18f);else glColor3f(.22f,.82f,1.0f);
             glVertex2f(x,y);
@@ -521,8 +521,8 @@ void drawEditComponents(int width,int height) {
     } else if(editSelectionMode==EditSelectionMode::Edge) {
         glLineWidth(3);glBegin(GL_LINES);
         for(size_t i=0;i<topo.edges.size();++i) {
-            float ax,ay,bx,by;projectEditPoint(obj,topo.vertices[size_t(topo.edges[i].a)],ax,ay,viewportWidth,height);
-            projectEditPoint(obj,topo.vertices[size_t(topo.edges[i].b)],bx,by,viewportWidth,height);
+            float ax,ay,bx,by;projectEditPoint(obj,topo.vertices[size_t(topo.edges[i].a)],ax,ay,viewportWidth,viewportHeight);
+            projectEditPoint(obj,topo.vertices[size_t(topo.edges[i].b)],bx,by,viewportWidth,viewportHeight);
             if(ax<0||bx<0)continue;
             if(int(i)==editSelection)glColor3f(1.0f,.82f,.18f);else glColor3f(.22f,.82f,1.0f);
             glVertex2f(ax,ay);glVertex2f(bx,by);
@@ -573,7 +573,7 @@ bool selectEditComponentAt(double x,double y,int width,int height) {
             std::vector<std::array<double,2>> projected;projected.reserve(face.vertices.size());
             bool visible=true;
             for(int index:face.vertices) {
-                float sx,sy;projectEditPoint(obj,topo.vertices[size_t(index)],sx,sy,viewportWidth,height);
+                float sx,sy;projectEditPoint(obj,topo.vertices[size_t(index)],sx,sy,viewportWidth,viewportHeight);
                 if(sx<0){visible=false;break;}
                 projected.push_back({double(sx),double(sy)});
             }
@@ -632,9 +632,13 @@ void drawToolShelf(int width,int height) {
     }
     glEnable(GL_DEPTH_TEST);glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
 }
-bool selectEditModeAt(double x,double y,int) {
-    if(!editMode||y<82||y>109||x<viewportX+160||x>viewportX+262)return false;
-    int index=int((x-(viewportX+160))/34.0);
+bool selectEditModeAt(double x,double y,int height) {
+    if(!editMode)return false;
+    int index=-1;
+    if(y>=82&&y<=109&&x>=viewportX+160&&x<=viewportX+262)
+        index=int((x-(viewportX+160))/34.0);
+    else if(y>=height-43&&x>=18&&x<=230)
+        index=int((x-18)/70.0);
     if(index<0||index>2)return false;
     editSelectionMode=index==0?EditSelectionMode::Vertex:index==1?EditSelectionMode::Edge:EditSelectionMode::Face;
     editSelection=-1;return true;
@@ -704,7 +708,7 @@ void selectAt(double x,double y,int width,int height) {
     }
     double best=48.0*48.0;int hit=-1;
     for(size_t i=0;i<objects.size();++i) {
-        float sx,sy;projectObject(objects[i].position,sx,sy,viewportWidth,height);
+        float sx,sy;projectObject(objects[i].position,sx,sy,viewportWidth,viewportHeight);
         if(sx<0)continue;
         double dx=x-sx,dy=y-sy,d2=dx*dx+dy*dy;
         if(d2<best){best=d2;hit=int(i);}
