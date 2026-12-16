@@ -520,119 +520,231 @@ bool subdivideSelectedFace(MeshObject& obj,int& selection) {
     }
     rebuildMeshFromTopology(obj,result);selection=int(result.faces.size())-int(face.vertices.size());return true;
 }
+int findEdge(const EditTopology& topo,int a,int b) {
+    if(a>b)std::swap(a,b);
+    for(size_t i=0;i<topo.edges.size();++i) {
+        int x=topo.edges[i].a,y=topo.edges[i].b;
+        if(x>y)std::swap(x,y);
+        if(x==a&&y==b)return int(i);
+    }
+    return -1;
+}
+std::vector<size_t> edgeFaces(const EditTopology& topo,int a,int b) {
+    std::vector<size_t> found;
+    for(size_t fi=0;fi<topo.faces.size();++fi) {
+        const auto& v=topo.faces[fi].vertices;
+        for(size_t i=0;i<v.size();++i) {
+            int x=v[i],y=v[(i+1)%v.size()];
+            if((x==a&&y==b)||(x==b&&y==a)){found.push_back(fi);break;}
+        }
+    }
+    return found;
+}
 bool loopCutSelectedEdge(MeshObject& obj,int& selection) {
     EditTopology topo=buildEditTopology(obj);
     if(selection<0||selection>=int(topo.edges.size()))return false;
-    const EditEdge edge=topo.edges[size_t(selection)];
-    const Vec3& a=topo.vertices[size_t(edge.a)];const Vec3& b=topo.vertices[size_t(edge.b)];
-    const int midpoint=int(topo.vertices.size());
-    topo.vertices.push_back({(a.x+b.x)*.5f,(a.y+b.y)*.5f,(a.z+b.z)*.5f});
-    bool changed=false;
-    for(auto& face:topo.faces) {
-        std::vector<int> expanded;
-        for(size_t i=0;i<face.vertices.size();++i) {
-            int u=face.vertices[i],v=face.vertices[(i+1)%face.vertices.size()];
-            expanded.push_back(u);
-            if((u==edge.a&&v==edge.b)||(u==edge.b&&v==edge.a)){expanded.push_back(midpoint);changed=true;}
+    const EditEdge initial=topo.edges[size_t(selection)];
+    if(edgeFaces(topo,initial.a,initial.b).size()!=2)return false;
+    std::vector<std::pair<int,int>> cutEdges;
+    std::vector<bool> faceMarked(topo.faces.size(),false);
+    std::vector<int> queueA{initial.a},queueB{initial.b};
+    for(size_t q=0;q<queueA.size();++q) {
+        int ea=queueA[q],eb=queueB[q];
+        if(std::any_of(cutEdges.begin(),cutEdges.end(),[&](const auto& e){return (e.first==ea&&e.second==eb)||(e.first==eb&&e.second==ea);}))continue;
+        cutEdges.push_back({ea,eb});
+        const auto adjacent=edgeFaces(topo,ea,eb);
+        if(adjacent.empty()||adjacent.size()>2)return false;
+        for(size_t fi:adjacent) {
+            const auto& v=topo.faces[fi].vertices;
+            if(v.size()!=4)return false;
+            size_t edgeIndex=0;while(edgeIndex<v.size()&&!((v[edgeIndex]==ea&&v[(edgeIndex+1)%4]==eb)||(v[edgeIndex]==eb&&v[(edgeIndex+1)%4]==ea)))++edgeIndex;
+            if(edgeIndex==4)return false;
+            int oa=v[(edgeIndex+2)%4],ob=v[(edgeIndex+3)%4];
+            faceMarked[fi]=true;
+            if(edgeFaces(topo,oa,ob).size()==2) {
+                bool queued=false;
+                for(size_t k=0;k<queueA.size();++k)if((queueA[k]==oa&&queueB[k]==ob)||(queueA[k]==ob&&queueB[k]==oa))queued=true;
+                if(!queued){queueA.push_back(oa);queueB.push_back(ob);}
+            }
         }
-        face.vertices=std::move(expanded);
     }
-    if(!changed)return false;
-    rebuildMeshFromTopology(obj,topo);selection=-1;return true;
+    EditTopology result;result.vertices=topo.vertices;
+    std::vector<int> midpoint(topo.edges.size(),-1);
+    for(const auto& e:cutEdges) {
+        const Vec3& p=topo.vertices[size_t(e.first)];const Vec3& q=topo.vertices[size_t(e.second)];
+        int index=int(result.vertices.size());result.vertices.push_back({(p.x+q.x)*.5f,(p.y+q.y)*.5f,(p.z+q.z)*.5f});
+        int ei=findEdge(topo,e.first,e.second);if(ei<0)return false;midpoint[size_t(ei)]=index;
+    }
+    for(size_t fi=0;fi<topo.faces.size();++fi) {
+        const auto& v=topo.faces[fi].vertices;
+        if(!faceMarked[fi]){result.faces.push_back(topo.faces[fi]);continue;}
+        std::vector<int> mids;
+        for(size_t i=0;i<v.size();++i) {
+            int ei=findEdge(topo,v[i],v[(i+1)%v.size()]);
+            if(ei>=0&&midpoint[size_t(ei)]>=0)mids.push_back(midpoint[size_t(ei)]);
+        }
+        if(mids.size()!=2)return false;
+        std::vector<int> expanded;
+        for(size_t i=0;i<v.size();++i) {
+            expanded.push_back(v[i]);int ei=findEdge(topo,v[i],v[(i+1)%v.size()]);
+            if(ei>=0&&midpoint[size_t(ei)]>=0)expanded.push_back(midpoint[size_t(ei)]);
+        }
+        auto itA=std::find(expanded.begin(),expanded.end(),mids[0]);
+        auto itB=std::find(expanded.begin(),expanded.end(),mids[1]);
+        if(itA==expanded.end()||itB==expanded.end())return false;
+        size_t ia=size_t(itA-expanded.begin()),ib=size_t(itB-expanded.begin());
+        auto path=[&](size_t from,size_t to) {
+            std::vector<int> poly;size_t i=from;
+            for(;;){poly.push_back(expanded[i]);if(i==to)break;i=(i+1)%expanded.size();}
+            return poly;
+        };
+        auto p1=path(ia,ib),p2=path(ib,ia);
+        if(p1.size()<3||p2.size()<3)return false;
+        result.faces.push_back({p1});result.faces.push_back({p2});
+    }
+    if(!validateTopology(result))return false;
+    rebuildMeshFromTopology(obj,result);selection=-1;return true;
 }
-
-
 bool bevelSelectedEdge(MeshObject& obj,int& selection) {
     EditTopology topo=buildEditTopology(obj);
     if(selection<0||selection>=int(topo.edges.size()))return false;
     const EditEdge edge=topo.edges[size_t(selection)];
-    struct Adjacent { size_t face; int atA; int atB; };
-    std::vector<Adjacent> adjacent;
+    const auto adjacent=edgeFaces(topo,edge.a,edge.b);
+    if(adjacent.size()!=2)return false;
+    constexpr float width=.20f;
+    EditTopology result;result.vertices=topo.vertices;
+    std::array<std::array<int,2>,2> cuts{};
+    for(size_t side=0;side<2;++side) {
+        const auto& v=topo.faces[adjacent[side]].vertices;
+        size_t i=0;while(i<v.size()&&!((v[i]==edge.a&&v[(i+1)%v.size()]==edge.b)||(v[i]==edge.b&&v[(i+1)%v.size()]==edge.a)))++i;
+        if(i==v.size()||v.size()<3)return false;
+        int a=v[i],b=v[(i+1)%v.size()],prev=v[(i+v.size()-1)%v.size()],next=v[(i+2)%v.size()];
+        const Vec3& pa=topo.vertices[size_t(a)];const Vec3& pb=topo.vertices[size_t(b)];
+        const Vec3& pp=topo.vertices[size_t(prev)];const Vec3& pn=topo.vertices[size_t(next)];
+        result.vertices.push_back({pa.x+(pp.x-pa.x)*width,pa.y+(pp.y-pa.y)*width,pa.z+(pp.z-pa.z)*width});
+        int ca=int(result.vertices.size())-1;
+        result.vertices.push_back({pb.x+(pn.x-pb.x)*width,pb.y+(pn.y-pb.y)*width,pb.z+(pn.z-pb.z)*width});
+        int cb=int(result.vertices.size())-1;cuts[side]={{ca,cb}};
+    }
     for(size_t fi=0;fi<topo.faces.size();++fi) {
-        int side=-1;
-        for(int k=0;k<2;++k)if(adjacent[size_t(k)].face==fi)side=k;
+        int side=-1;for(int k=0;k<2;++k)if(adjacent[size_t(k)]==fi)side=k;
         if(side<0){result.faces.push_back(topo.faces[fi]);continue;}
-        const auto& v=topo.faces[fi].vertices;
-        const int ea=adjacent[size_t(side)].atA,eb=adjacent[size_t(side)].atB;
-        std::vector<int> trimmed;
+        const auto& v=topo.faces[fi].vertices;std::vector<int> trimmed;
         for(size_t i=0;i<v.size();++i) {
             int a=v[i],b=v[(i+1)%v.size()];
-            if(a==ea&&b==eb) {
-                trimmed.push_back(cut[size_t(side)][0]);trimmed.push_back(cut[size_t(side)][1]);++i;
+            if((a==edge.a&&b==edge.b)||(a==edge.b&&b==edge.a)) {
+                if(a==edge.a){trimmed.push_back(cuts[size_t(side)][0]);trimmed.push_back(cuts[size_t(side)][1]);}
+                else {trimmed.push_back(cuts[size_t(side)][1]);trimmed.push_back(cuts[size_t(side)][0]);}
+                ++i;
             } else trimmed.push_back(a);
         }
         result.faces.push_back({trimmed});
     }
-    result.faces.push_back({{cut[0][0],cut[0][1],cut[1][1],cut[1][0]}});
+    result.faces.push_back({{cuts[0][0],cuts[0][1],cuts[1][1],cuts[1][0]}});
+    if(!validateTopology(result))return false;
     rebuildMeshFromTopology(obj,result);selection=-1;return true;
 }
 bool knifeSplitSelectedFace(MeshObject& obj,int& selection) {
     EditTopology topo=buildEditTopology(obj);
     if(selection<0||selection>=int(topo.faces.size()))return false;
-    const auto face=topo.faces[size_t(selection)];
-    if(face.vertices.size()<4)return false;
-    size_t first=0,second=face.vertices.size()/2;
-    // Split the polygon along a stable diagonal between opposite corners.
-    std::vector<int> a,b;
-    for(size_t i=first;i<=second;++i)a.push_back(face.vertices[i]);
-    for(size_t i=second;i<face.vertices.size();++i)b.push_back(face.vertices[i]);
-    b.push_back(face.vertices[first]);
-    if(a.size()<3||b.size()<3)return false;
+    const auto chosen=topo.faces[size_t(selection)];const size_t n=chosen.vertices.size();
+    if(n<4)return false;
+    const size_t e0=0,e1=n/2;
+    const int a0=chosen.vertices[e0],a1=chosen.vertices[(e0+1)%n];
+    const int b0=chosen.vertices[e1],b1=chosen.vertices[(e1+1)%n];
+    if(a0==b0||a0==b1||a1==b0||a1==b1)return false;
     EditTopology result;result.vertices=topo.vertices;
-    for(size_t i=0;i<topo.faces.size();++i)if(int(i)!=selection)result.faces.push_back(topo.faces[i]);
-    result.faces.push_back({a});result.faces.push_back({b});
+    auto midpoint=[&](int a,int b) {
+        const Vec3& p=topo.vertices[size_t(a)];const Vec3& q=topo.vertices[size_t(b)];
+        result.vertices.push_back({(p.x+q.x)*.5f,(p.y+q.y)*.5f,(p.z+q.z)*.5f});
+        return int(result.vertices.size())-1;
+    };
+    const int m0=midpoint(a0,a1),m1=midpoint(b0,b1);
+    for(size_t fi=0;fi<topo.faces.size();++fi) {
+        if(int(fi)!=selection) {
+            auto v=topo.faces[fi].vertices;std::vector<int> expanded;
+            for(size_t i=0;i<v.size();++i) {
+                expanded.push_back(v[i]);int x=v[i],y=v[(i+1)%v.size()];
+                if((x==a0&&y==a1)||(x==a1&&y==a0))expanded.push_back(m0);
+                if((x==b0&&y==b1)||(x==b1&&y==b0))expanded.push_back(m1);
+            }
+            result.faces.push_back({expanded});continue;
+        }
+        std::vector<int> expanded;
+        for(size_t i=0;i<n;++i) {
+            expanded.push_back(chosen.vertices[i]);
+            if(i==e0)expanded.push_back(m0);
+            if(i==e1)expanded.push_back(m1);
+        }
+        const size_t im0=size_t(std::find(expanded.begin(),expanded.end(),m0)-expanded.begin());
+        const size_t im1=size_t(std::find(expanded.begin(),expanded.end(),m1)-expanded.begin());
+        auto path=[&](size_t from,size_t to) {
+            std::vector<int> p;size_t i=from;
+            for(;;){p.push_back(expanded[i]);if(i==to)break;i=(i+1)%expanded.size();}
+            return p;
+        };
+        auto p1=path(im0,im1),p2=path(im1,im0);
+        if(p1.size()<3||p2.size()<3)return false;
+        result.faces.push_back({p1});result.faces.push_back({p2});
+    }
+    if(!validateTopology(result))return false;
     rebuildMeshFromTopology(obj,result);selection=int(result.faces.size())-2;return true;
 }
 bool bridgeBoundaryLoops(MeshObject& obj,int& selection) {
     EditTopology topo=buildEditTopology(obj);
     std::vector<std::pair<int,int>> boundary;
-    auto key=[](int a,int b){if(a>b)std::swap(a,b);return std::pair<int,int>{a,b};};
-    for(const auto& e:topo.edges) {
-        int uses=0;
-        for(const auto& f:topo.faces)for(size_t i=0;i<f.vertices.size();++i)
-            if(key(f.vertices[i],f.vertices[(i+1)%f.vertices.size()])==key(e.a,e.b))++uses;
-        if(uses==1)boundary.push_back(key(e.a,e.b));
-    }
+    for(const auto& edge:topo.edges)if(edgeFaces(topo,edge.a,edge.b).size()==1)boundary.push_back({edge.a,edge.b});
     std::vector<std::vector<int>> adjacency(topo.vertices.size());
     for(const auto& e:boundary){adjacency[size_t(e.first)].push_back(e.second);adjacency[size_t(e.second)].push_back(e.first);}
-    std::vector<bool> seen(topo.vertices.size(),false);
-    std::vector<std::vector<int>> loops;
+    std::vector<bool> seen(topo.vertices.size(),false);std::vector<std::vector<int>> loops;
     for(size_t start=0;start<adjacency.size();++start)if(!seen[start]&&!adjacency[start].empty()) {
-        std::vector<int> component;std::vector<int> stack{int(start)};seen[start]=true;
-        while(!stack.empty()) {int v=stack.back();stack.pop_back();component.push_back(v);
-            for(int n:adjacency[size_t(v)])if(!seen[size_t(n)]){seen[size_t(n)]=true;stack.push_back(n);}
+        std::vector<int> component,stack{int(start)};seen[start]=true;
+        while(!stack.empty()){int v=stack.back();stack.pop_back();component.push_back(v);
+            for(int next:adjacency[size_t(v)])if(!seen[size_t(next)]){seen[size_t(next)]=true;stack.push_back(next);}
         }
-        if(component.size()<3)return false;
         for(int v:component)if(adjacency[size_t(v)].size()!=2)return false;
         std::vector<int> loop;int previous=-1,current=component[0],first=current;
-        for(size_t guard=0;guard<=component.size();++guard) {
-            loop.push_back(current);const auto& n=adjacency[size_t(current)];
-            int next=n[0]==previous?n[1]:n[0];previous=current;current=next;
-            if(current==first)break;
-        }
+        do {loop.push_back(current);const auto& n=adjacency[size_t(current)];int next=n[0]==previous?n[1]:n[0];previous=current;current=next;}
+        while(current!=first&&loop.size()<=component.size());
         if(current!=first||loop.size()!=component.size())return false;
         loops.push_back(loop);
     }
-    if(loops.size()!=2||loops[0].size()!=loops[1].size())return false;
-    auto& a=loops[0];auto& b=loops[1];
-    // Choose the orientation and offset minimizing total bridge length.
-    float best=std::numeric_limits<float>::max();int bestOffset=0;bool reverse=false;
-    for(int rev=0;rev<2;++rev)for(size_t offset=0;offset<b.size();++offset) {
+    if(loops.size()!=2||loops[0].size()<3||loops[1].size()<3)return false;
+    auto& A=loops[0];auto& B=loops[1];
+    float best=std::numeric_limits<float>::max();size_t offsetBest=0;bool reverseBest=false;
+    for(int rev=0;rev<2;++rev)for(size_t offset=0;offset<B.size();++offset) {
         float cost=0;
-        for(size_t i=0;i<a.size();++i) {
-            size_t j=rev?(offset+b.size()-i)%b.size():(offset+i)%b.size();
-            const Vec3& p=topo.vertices[size_t(a[i])];const Vec3& q=topo.vertices[size_t(b[j])];
+        for(size_t i=0;i<A.size();++i) {
+            size_t j=rev?(offset+B.size()-(i%B.size()))%B.size():(offset+i)%B.size();
+            const Vec3& p=topo.vertices[size_t(A[i])];const Vec3& q=topo.vertices[size_t(B[j])];
             float dx=p.x-q.x,dy=p.y-q.y,dz=p.z-q.z;cost+=dx*dx+dy*dy+dz*dz;
         }
-        if(cost<best){best=cost;bestOffset=int(offset);reverse=rev!=0;}
+        if(cost<best){best=cost;offsetBest=offset;reverseBest=rev!=0;}
     }
+    auto bIndex=[&](size_t i) {
+        return reverseBest?(offsetBest+B.size()-(i%B.size()))%B.size():(offsetBest+i)%B.size();
+    };
     EditTopology result=topo;
-    for(size_t i=0;i<a.size();++i) {
-        size_t ni=(i+1)%a.size();
-        size_t j=reverse?(size_t(bestOffset)+b.size()-i)%b.size():(size_t(bestOffset)+i)%b.size();
-        size_t nj=reverse?(size_t(bestOffset)+b.size()-ni)%b.size():(size_t(bestOffset)+ni)%b.size();
-        result.faces.push_back({{a[i],a[ni],b[nj],b[j]}});
+    // Zipper bridge supports different loop counts by advancing whichever loop
+    // reaches its next normalized perimeter step first.
+    size_t i=0,j=0;
+    while(i<A.size()||j<B.size()) {
+        const double nextA=double(i+1)/double(A.size());
+        const double nextB=double(j+1)/double(B.size());
+        int a0=A[i%A.size()],b0=B[bIndex(j)];
+        if(std::abs(nextA-nextB)<1e-9) {
+            int a1=A[(i+1)%A.size()],b1=B[bIndex(j+1)];
+            result.faces.push_back({{a0,a1,b1,b0}});++i;++j;
+        } else if(nextA<nextB) {
+            int a1=A[(i+1)%A.size()],b1=B[bIndex(j)];
+            result.faces.push_back({{a0,a1,b1}});++i;
+        } else {
+            int a1=A[i%A.size()],b1=B[bIndex(j+1)];
+            result.faces.push_back({{a1,bIndex(j+1)<B.size()?B[bIndex(j+1)]:B[0],b0}});
+            ++j;
+        }
     }
+    if(!validateTopology(result))return false;
     rebuildMeshFromTopology(obj,result);selection=-1;return true;
 }
 
