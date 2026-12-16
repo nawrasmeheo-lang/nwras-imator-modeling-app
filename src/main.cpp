@@ -24,7 +24,7 @@ enum class EditSelectionMode { Vertex, Edge, Face };
 EditSelectionMode editSelectionMode=EditSelectionMode::Vertex;
 int editSelection=-1;
 struct EditEdge { int a,b; };
-struct EditFace { int a,b,c; };
+struct EditFace { std::vector<int> vertices; };
 struct EditTopology { std::vector<Vec3> vertices; std::vector<EditEdge> edges; std::vector<EditFace> faces; };
 int transformAxis=0;
 double transformStartX=0,transformStartY=0;
@@ -218,14 +218,57 @@ EditTopology buildEditTopology(const MeshObject& obj) {
         }
         topo.vertices.push_back(p);return int(topo.vertices.size())-1;
     };
-    auto addEdge=[&](int a,int b) {
-        if(a>b)std::swap(a,b);
-        for(const auto& e:topo.edges)if(e.a==a&&e.b==b)return;
-        topo.edges.push_back({a,b});
+    struct Triangle { int v[3]; };
+    std::vector<Triangle> triangles;
+    for(size_t i=0;i+2<obj.triangles.size();i+=3)
+        triangles.push_back({{vertexIndex(obj.triangles[i]),vertexIndex(obj.triangles[i+1]),vertexIndex(obj.triangles[i+2])}});
+    std::vector<bool> used(triangles.size(),false);
+    auto point=[&](int i)->const Vec3& { return topo.vertices[size_t(i)]; };
+    auto normal=[&](const Triangle& t) {
+        const Vec3& a=point(t.v[0]);const Vec3& b=point(t.v[1]);const Vec3& c=point(t.v[2]);
+        Vec3 u{b.x-a.x,b.y-a.y,b.z-a.z},v{c.x-a.x,c.y-a.y,c.z-a.z};
+        return Vec3{u.y*v.z-u.z*v.y,u.z*v.x-u.x*v.z,u.x*v.y-u.y*v.x};
     };
-    for(size_t i=0;i+2<obj.triangles.size();i+=3) {
-        int a=vertexIndex(obj.triangles[i]),b=vertexIndex(obj.triangles[i+1]),c=vertexIndex(obj.triangles[i+2]);
-        topo.faces.push_back({a,b,c});addEdge(a,b);addEdge(b,c);addEdge(c,a);
+    for(size_t i=0;i<triangles.size();++i) {
+        if(used[i])continue;
+        const Triangle& a=triangles[i];std::vector<int> polygon={a.v[0],a.v[1],a.v[2]};
+        const Vec3 na=normal(a);const float la=std::sqrt(na.x*na.x+na.y*na.y+na.z*na.z);
+        if(la>1e-8f) {
+            for(size_t j=i+1;j<triangles.size();++j) {
+                if(used[j])continue;
+                const Triangle& b=triangles[j];int shared[2]={-1,-1},count=0,other=-1;
+                for(int av:a.v)for(int bv:b.v)if(av==bv&&count<2)shared[count++]=av;
+                if(count!=2)continue;
+                for(int bv:b.v)if(bv!=shared[0]&&bv!=shared[1])other=bv;
+                const Vec3 nb=normal(b);const float lb=std::sqrt(nb.x*nb.x+nb.y*nb.y+nb.z*nb.z);
+                if(lb<1e-8f)continue;
+                const float alignment=(na.x*nb.x+na.y*nb.y+na.z*nb.z)/(la*lb);
+                if(std::abs(alignment)<0.9999f)continue;
+                // The shared edge is the triangulation diagonal; keep only the four boundary vertices.
+                int start=-1,end=-1;
+                for(int k=0;k<3;++k) {
+                    int u=a.v[k],v=a.v[(k+1)%3];
+                    if(!((u==shared[0]&&v==shared[1])||(u==shared[1]&&v==shared[0]))) { start=u;end=v;break; }
+                }
+                if(start<0)continue;
+                int bOther=other;
+                polygon={start,end,-1,bOther};
+                // Order the fourth vertex against the second triangle's directed boundary.
+                int third=-1;
+                for(int bv:b.v)if(bv!=shared[0]&&bv!=shared[1])third=bv;
+                polygon={start,end,third,-1};
+                for(int av:a.v)if(av!=start&&av!=end)polygon[3]=av;
+                used[j]=true;break;
+            }
+        }
+        used[i]=true;
+        topo.faces.push_back({polygon});
+        for(size_t k=0;k<polygon.size();++k) {
+            int u=polygon[k],v=polygon[(k+1)%polygon.size()];
+            if(u>v)std::swap(u,v);
+            bool exists=false;for(const auto& e:topo.edges)if(e.a==u&&e.b==v){exists=true;break;}
+            if(!exists)topo.edges.push_back({u,v});
+        }
     }
     return topo;
 }
@@ -262,12 +305,10 @@ void drawEditComponents(int width,int height) {
             glVertex2f(ax,ay);glVertex2f(bx,by);
         }glEnd();
     } else if(editSelection>=0&&editSelection<int(topo.faces.size())) {
-        const auto& face=topo.faces[size_t(editSelection)];float ax,ay,bx,by,cx,cy;
-        projectEditPoint(obj,topo.vertices[size_t(face.a)],ax,ay,width,height);
-        projectEditPoint(obj,topo.vertices[size_t(face.b)],bx,by,width,height);
-        projectEditPoint(obj,topo.vertices[size_t(face.c)],cx,cy,width,height);
-        glColor4f(1.0f,.72f,.12f,.38f);glBegin(GL_TRIANGLES);
-        glVertex2f(ax,ay);glVertex2f(bx,by);glVertex2f(cx,cy);glEnd();
+        const auto& face=topo.faces[size_t(editSelection)];
+        glColor4f(1.0f,.72f,.12f,.38f);glBegin(GL_POLYGON);
+        for(int index:face.vertices) { float x,y;projectEditPoint(obj,topo.vertices[size_t(index)],x,y,width,height);glVertex2f(x,y); }
+        glEnd();
     }
     glEnable(GL_DEPTH_TEST);glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
 }
@@ -292,12 +333,11 @@ bool selectEditComponentAt(double x,double y,int width,int height) {
         }
     } else {
         for(size_t i=0;i<topo.faces.size();++i) {
-            const auto& face=topo.faces[i];float ax,ay,bx,by,cx,cy;
-            projectEditPoint(obj,topo.vertices[size_t(face.a)],ax,ay,width,height);
-            projectEditPoint(obj,topo.vertices[size_t(face.b)],bx,by,width,height);
-            projectEditPoint(obj,topo.vertices[size_t(face.c)],cx,cy,width,height);
-            const double px=(ax+bx+cx)/3.0,py=(ay+by+cy)/3.0,dx=x-px,dy=y-py,d=dx*dx+dy*dy;
-            if(ax>=0&&bx>=0&&cx>=0&&d<best){best=d;hit=int(i);}
+            const auto& face=topo.faces[i];double px=0,py=0;bool visible=true;
+            for(int index:face.vertices) { float sx,sy;projectEditPoint(obj,topo.vertices[size_t(index)],sx,sy,width,height);if(sx<0)visible=false;px+=sx;py+=sy; }
+            px/=double(face.vertices.size());py/=double(face.vertices.size());
+            const double dx=x-px,dy=y-py,d=dx*dx+dy*dy;
+            if(visible&&d<best){best=d;hit=int(i);}
         }
     }
     editSelection=hit;return hit>=0;
