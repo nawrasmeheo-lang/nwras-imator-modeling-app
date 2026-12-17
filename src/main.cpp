@@ -130,6 +130,19 @@ std::vector<int> selectedEditVertices(const EditTopology& topo,EditSelectionMode
     result.erase(std::unique(result.begin(),result.end()),result.end());
     return result;
 }
+float editSelectionViewDepth(const MeshObject& obj,const EditTopology& topo,EditSelectionMode mode,int selection) {
+    const auto affected=selectedEditVertices(topo,mode,selection);
+    if(affected.empty())return std::max(distance,0.1f);
+    Vec3 center{0,0,0};
+    for(int index:affected) {
+        const Vec3 world=editPointWorld(obj,topo.vertices[size_t(index)]);
+        center.x+=world.x;center.y+=world.y;center.z+=world.z;
+    }
+    const float inv=1.0f/float(affected.size());
+    center.x*=inv;center.y*=inv;center.z*=inv;
+    const auto camera=nwras::view::toCameraSpace({yaw,pitch,distance},{center.x,center.y,center.z});
+    return std::max(0.1f,-camera.z);
+}
 Vec3 cameraPlaneDelta(float dx,float dy,float viewDepth=-1.0f) {
     const float yawRad=yaw*PI/180.0f;
     const float pitchRad=pitch*PI/180.0f;
@@ -2151,8 +2164,8 @@ void cursorMove(GLFWwindow* w,double x,double y) {
         if(!affected.empty()){const float inv=1.0f/float(affected.size());pivot.x*=inv;pivot.y*=inv;pivot.z*=inv;}
         const float dx=float(x-editTransformStartX),dy=float(y-editTransformStartY);
         if(editTransformKind==EditTransformKind::Move) {
-            const auto cameraPoint=nwras::view::toCameraSpace({yaw,pitch,distance},{obj.position.x,obj.position.y,obj.position.z});
-            Vec3 worldDelta=cameraPlaneDelta(dx,dy,std::max(0.1f,-cameraPoint.z));
+            const float selectionDepth=editSelectionViewDepth(obj,editTransformStartTopology,editSelectionMode,editSelection);
+            Vec3 worldDelta=cameraPlaneDelta(dx,dy,selectionDepth);
             if(editTransformAxis==1){worldDelta.y=0;worldDelta.z=0;}
             else if(editTransformAxis==2){worldDelta.x=0;worldDelta.z=0;}
             else if(editTransformAxis==3){worldDelta.x=0;worldDelta.y=0;}
@@ -2599,6 +2612,10 @@ int runModifierSelfTests() {
     const auto edgeMoveVertices=selectedEditVertices(cubeTopo,EditSelectionMode::Edge,0);
     check(faceMoveVertices.size()==4&&edgeMoveVertices.size()==2,
           "Edit Mode move resolves unique vertices for selected faces and edges");
+    MeshObject depthMesh=makeCube();depthMesh.position={2.0f,1.0f,-1.0f};
+    const float componentDepth=editSelectionViewDepth(depthMesh,cubeTopo,EditSelectionMode::Face,0);
+    check(std::isfinite(componentDepth)&&componentDepth>0.1f,
+          "Edit Mode movement uses the selected component depth, not the object origin");
     MeshObject extrudeMesh=makePlane();int extrudeFace=0;
     check(extrudeSelectedFace(extrudeMesh,extrudeFace,0.8f)&&
           extrudeMesh.topology.faces.size()==5&&validateTopology(extrudeMesh.topology),
@@ -2624,7 +2641,7 @@ int runModifierSelfTests() {
     check(std::isfinite(localMove.x)&&std::isfinite(localMove.y)&&std::isfinite(localMove.z)&&
           std::abs(localMove.x)+std::abs(localMove.y)+std::abs(localMove.z)>0.01f,
           "Edit Mode movement converts camera-plane motion through object rotation and scale");
-    std::cout<<"Viewport and modeling self-tests: "<<(31-failures)<<"/31 passed\\n";
+    std::cout<<"Viewport and modeling self-tests: "<<(32-failures)<<"/32 passed\\n";
     return failures==0?0:1;
 }
 
