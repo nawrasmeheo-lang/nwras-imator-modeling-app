@@ -187,3 +187,15 @@ sudo apt install build-essential cmake libgl1-mesa-dev xorg-dev
 ## Architecture
 
 C++ owns geometry, viewport rendering, and performance-critical modeling operations. Python is planned as an optional scripting/tool layer.
+
+## Edit Mode component transforms and modeling controls
+
+In Edit Mode, select a Vertex, Edge, or Face and use:
+- `G`: move the selected component; press `X`, `Y`, or `Z` to constrain movement to a world axis; Enter confirms and Esc cancels.
+- `R`: rotate the selected component around its median; `X/Y/Z` choose the local rotation axis.
+- `S`: uniformly scale the selected component around its median.
+- `E`: interactive face extrusion; move the mouse to set extrusion distance, Enter confirms, Esc cancels.
+- `I`: interactive face inset; move the mouse to set inset amount, Enter confirms, Esc cancels.
+- `X`, Delete, or Backspace: remove the selected vertex, edge (including adjacent faces), or face.
+
+These are initial modal mesh-editing tools. Multi-component selection, snapping, proportional editing, per-axis scaling, and full Blender behavior are not yet implemented.
