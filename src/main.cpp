@@ -290,6 +290,16 @@ void projectObject(const Vec3& p,float& sx,float& sy,int width,int height) {
     sx=float(viewportX)+float(width)*.5f+(f/aspect*x1/(-z2))*float(width)*.5f;
     sy=float(viewportY)+float(height)*.5f-(f*y1/(-z2))*float(height)*.5f;
 }
+void projectedGizmoAxis(int axis,float& cx,float& cy,float& ex,float& ey) {
+    const Vec3 origin=objects[size_t(selected)].position;
+    Vec3 endpoint=origin;
+    constexpr float axisLength=1.8f;
+    if(axis==1)endpoint.x+=axisLength;
+    else if(axis==2)endpoint.y+=axisLength;
+    else endpoint.z+=axisLength;
+    projectObject(origin,cx,cy,viewportWidth,viewportHeight);
+    projectObject(endpoint,ex,ey,viewportWidth,viewportHeight);
+}
 void drawTransformGizmo(int width,int height) {
     if(selected<0||selected>=int(objects.size()))return;
     float cx,cy;projectObject(objects[size_t(selected)].position,cx,cy,viewportWidth,viewportHeight);
@@ -301,16 +311,18 @@ void drawTransformGizmo(int width,int height) {
         for(int i=0;i<48;++i){float a=2*PI*float(i)/48;glVertex2f(cx+38*std::cos(a),cy+38*std::sin(a));}
         glEnd();
     } else {
+        const float colors[3][3]={{.95f,.25f,.25f},{.25f,.85f,.38f},{.25f,.52f,.98f}};
         glLineWidth(3.0f);glBegin(GL_LINES);
-        if(activeTool==TransformTool::Move)glColor3f(.95f,.25f,.25f);else glColor3f(.95f,.25f,.25f);
-        glVertex2f(cx,cy);glVertex2f(cx+58,cy);
-        glColor3f(.25f,.85f,.38f);glVertex2f(cx,cy);glVertex2f(cx,cy-58);
-        glColor3f(.25f,.52f,.98f);glVertex2f(cx,cy);glVertex2f(cx-42,cy+42);
-        glEnd();
-        glPointSize(8);glBegin(GL_POINTS);
-        glColor3f(.95f,.25f,.25f);glVertex2f(cx+58,cy);
-        glColor3f(.25f,.85f,.38f);glVertex2f(cx,cy-58);
-        glColor3f(.25f,.52f,.98f);glVertex2f(cx-42,cy+42);
+        for(int axis=1;axis<=3;++axis) {
+            float x0,y0,x1,y1;projectedGizmoAxis(axis,x0,y0,x1,y1);
+            glColor3f(colors[axis-1][0],colors[axis-1][1],colors[axis-1][2]);
+            glVertex2f(x0,y0);glVertex2f(x1,y1);
+        }
+        glEnd();glPointSize(8);glBegin(GL_POINTS);
+        for(int axis=1;axis<=3;++axis) {
+            float x0,y0,x1,y1;projectedGizmoAxis(axis,x0,y0,x1,y1);
+            glColor3f(colors[axis-1][0],colors[axis-1][1],colors[axis-1][2]);glVertex2f(x1,y1);
+        }
         glEnd();
     }
     const char* label=activeTool==TransformTool::Move?"MOVE":activeTool==TransformTool::Rotate?"ROTATE":"SCALE";
@@ -323,10 +335,16 @@ int gizmoHit(double x,double y,int width,int height) {
     if(activeTool==TransformTool::Rotate) {
         double d=std::hypot(x-cx,y-cy);return d>29&&d<48?4:0;
     }
-    if(std::abs(y-cy)<9&&x>cx+24&&x<cx+72)return 1;
-    if(std::abs(x-cx)<9&&y<cy-24&&y>cy-72)return 2;
-    if(std::abs((x-cx)+(y-cy))<13&&x<cx-15&&x>cx-58&&y>cy+15&&y<cy+58)return 3;
-    return 0;
+    int hit=0;double best=11.0*11.0;
+    for(int axis=1;axis<=3;++axis) {
+        float x0,y0,x1,y1;projectedGizmoAxis(axis,x0,y0,x1,y1);
+        const double vx=x1-x0,vy=y1-y0,len=vx*vx+vy*vy;
+        if(len<1.0)continue;
+        const double t=std::clamp(((x-x0)*vx+(y-y0)*vy)/len,0.0,1.0);
+        const double dx=x-(x0+t*vx),dy=y-(y0+t*vy),d=dx*dx+dy*dy;
+        if(t>.18&&d<best){best=d;hit=axis;}
+    }
+    return hit;
 }
 
 EditTopology buildEditTopologyFromTriangles(const MeshObject& obj) {
@@ -1904,9 +1922,13 @@ void cursorMove(GLFWwindow* w,double x,double y) {
     if(transformDragging&&selected>=0&&selected<int(objects.size())) {
         auto& obj=objects[size_t(selected)];float dx=float(x-transformStartX),dy=float(y-transformStartY);
         if(activeTool==TransformTool::Move) {
-            if(transformAxis==1)obj.position.x=transformStartPosition.x+dx*.015f;
-            if(transformAxis==2)obj.position.y=transformStartPosition.y-dy*.015f;
-            if(transformAxis==3)obj.position.z=transformStartPosition.z+(dx-dy)*.0106f;
+            float x0,y0,x1,y1;projectedGizmoAxis(transformAxis,x0,y0,x1,y1);
+            const double vx=x1-x0,vy=y1-y0,len=vx*vx+vy*vy;
+            const float amount=len>1.0?float(((dx*vx+dy*vy)/len)*1.8):0.0f;
+            obj.position=transformStartPosition;
+            if(transformAxis==1)obj.position.x+=amount;
+            else if(transformAxis==2)obj.position.y+=amount;
+            else if(transformAxis==3)obj.position.z+=amount;
         } else if(activeTool==TransformTool::Rotate) obj.rotationY=transformStartRotation+dx*1.0f;
         else {
             float delta=transformAxis==1?dx:transformAxis==2?-dy:(dx-dy)*.707f;
