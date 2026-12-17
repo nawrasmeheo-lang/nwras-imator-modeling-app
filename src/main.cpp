@@ -2303,7 +2303,7 @@ int main(int argc,char** argv) {
     glfwWindowHint(GLFW_DEPTH_BITS,24);
     GLFWwindow* window=glfwCreateWindow(1400,850,"Nwras Imator Modeling App",nullptr,nullptr);
     if(!window){
-        std::cerr<<"Could not create an OpenGL 3.3 compatibility context. Check that the graphics driver supports OpenGL 3.3.\\n";
+        std::cerr<<"Could not create an OpenGL 3.3 compatibility context. Check that the graphics driver supports OpenGL 3.3.\n";
         glfwTerminate();return 1;
     }
     glfwMakeContextCurrent(window);
@@ -2311,9 +2311,9 @@ int main(int argc,char** argv) {
     const int glMinor=glfwGetWindowAttrib(window,GLFW_CONTEXT_VERSION_MINOR);
     const GLubyte* glVersion=glGetString(GL_VERSION);
     std::cout<<"OpenGL context: "<<(glVersion?reinterpret_cast<const char*>(glVersion):"unknown")
-             <<" (requested 3.3 compatibility; created "<<glMajor<<"."<<glMinor<<")\\n";
+             <<" (requested 3.3 compatibility; created "<<glMajor<<"."<<glMinor<<")\n";
     if(glMajor<3||(glMajor==3&&glMinor<3)){
-        std::cerr<<"OpenGL 3.3 or newer is required.\\n";
+        std::cerr<<"OpenGL 3.3 or newer is required.\n";
         glfwDestroyWindow(window);glfwTerminate();return 1;
     }
     glfwSwapInterval(1);
