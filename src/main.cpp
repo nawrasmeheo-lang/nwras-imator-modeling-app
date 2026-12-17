@@ -2374,7 +2374,16 @@ int runModifierSelfTests() {
     check(std::isfinite(cameraMove.x)&&std::isfinite(cameraMove.y)&&std::isfinite(cameraMove.z)&&
           std::abs(cameraMove.x)+std::abs(cameraMove.y)+std::abs(cameraMove.z)>0.0f,
           "free object movement follows the viewport camera plane");
-    std::cout<<"Viewport and modeling self-tests: "<<(17-failures)<<"/17 passed\\n";
+    const auto faceMoveVertices=selectedEditVertices(cubeTopo,EditSelectionMode::Face,0);
+    const auto edgeMoveVertices=selectedEditVertices(cubeTopo,EditSelectionMode::Edge,0);
+    check(faceMoveVertices.size()==4&&edgeMoveVertices.size()==2,
+          "Edit Mode move resolves unique vertices for selected faces and edges");
+    MeshObject rotatedMove=cube;rotatedMove.rotationX=21;rotatedMove.rotationY=-37;rotatedMove.rotationZ=14;rotatedMove.scale=2.0f;
+    const Vec3 localMove=worldDeltaToObjectLocal(rotatedMove,{1.0f,2.0f,-0.5f});
+    check(std::isfinite(localMove.x)&&std::isfinite(localMove.y)&&std::isfinite(localMove.z)&&
+          std::abs(localMove.x)+std::abs(localMove.y)+std::abs(localMove.z)>0.01f,
+          "Edit Mode movement converts camera-plane motion through object rotation and scale");
+    std::cout<<"Viewport and modeling self-tests: "<<(19-failures)<<"/19 passed\\n";
     return failures==0?0:1;
 }
 
