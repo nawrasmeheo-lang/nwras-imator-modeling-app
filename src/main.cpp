@@ -1,3 +1,4 @@
+#include "viewport_core.hpp"
 #include <GLFW/glfw3.h>
 #include <algorithm>
 #include <array>
@@ -283,16 +284,10 @@ void drawText(float x,float y,const std::string& s,float scale,float r,float g,f
     }
 }
 void projectObject(const Vec3& p,float& sx,float& sy,int width,int height) {
-    const float aspect=float(width)/float(std::max(height,1));
-    const float f=1.0f/std::tan(45.0f*PI/360.0f);
-    const float yr=yaw*PI/180.0f,pr=pitch*PI/180.0f;
-    float x1=std::cos(yr)*p.x+std::sin(yr)*p.z;
-    float z1=-std::sin(yr)*p.x+std::cos(yr)*p.z;
-    float y1=std::cos(pr)*p.y-std::sin(pr)*z1-0.25f;
-    float z2=std::sin(pr)*p.y+std::cos(pr)*z1-distance;
-    if(z2>=-0.1f){sx=-1000;sy=-1000;return;}
-    sx=float(viewportX)+float(width)*.5f+(f/aspect*x1/(-z2))*float(width)*.5f;
-    sy=float(viewportY)+float(height)*.5f-(f*y1/(-z2))*float(height)*.5f;
+    const auto projected=nwras::view::project(
+        {yaw,pitch,distance},{p.x,p.y,p.z},width,height,viewportX,viewportY);
+    sx=projected.visible?projected.x:-1000.0f;
+    sy=projected.visible?projected.y:-1000.0f;
 }
 void projectedGizmoAxis(int axis,float& cx,float& cy,float& ex,float& ey) {
     const Vec3 origin=objects[size_t(selected)].position;
@@ -2009,7 +2004,7 @@ void cursorMove(GLFWwindow* w,double x,double y) {
         updateTitle(w);return;
     }
     if(!dragging)return;
-    yaw+=float(x-lastX)*.45f;pitch=std::clamp(pitch+float(y-lastY)*.35f,-85.0f,85.0f);lastX=x;lastY=y;
+    nwras::view::orbit(yaw,pitch,float(x-lastX),float(y-lastY));lastX=x;lastY=y;
 }
 void scroll(GLFWwindow* w,double,double y){
     if(appMode==AppMode::Sculpt&&!sculptStrokeActive) {
@@ -2018,7 +2013,7 @@ void scroll(GLFWwindow* w,double,double y){
             sculptBrushRadius=std::clamp(sculptBrushRadius-float(y)*5.0f,8.0f,240.0f);return;
         }
     }
-    if(knifeDrawing)return;if(loopCutModal){if(y>0)loopCutCount=std::min(loopCutCount+int(std::ceil(y)),32);else if(y<0)loopCutCount=std::max(loopCutCount-int(std::ceil(-y)),1);return;}if(bevelModal){if(y>0)bevelSegments=std::min(bevelSegments+int(std::ceil(y)),8);else if(y<0)bevelSegments=std::max(bevelSegments-int(std::ceil(-y)),1);return;}distance=std::clamp(distance-float(y)*.7f,3.0f,35.0f);}
+    if(knifeDrawing)return;if(loopCutModal){if(y>0)loopCutCount=std::min(loopCutCount+int(std::ceil(y)),32);else if(y<0)loopCutCount=std::max(loopCutCount-int(std::ceil(-y)),1);return;}if(bevelModal){if(y>0)bevelSegments=std::min(bevelSegments+int(std::ceil(y)),8);else if(y<0)bevelSegments=std::max(bevelSegments-int(std::ceil(-y)),1);return;}nwras::view::dolly(distance,float(y));}
 void key(GLFWwindow* w,int k,int,int action,int mods) {
     if(action!=GLFW_PRESS&&action!=GLFW_REPEAT)return;
     if(k==GLFW_KEY_ESCAPE) {
@@ -2293,7 +2288,16 @@ int runModifierSelfTests() {
     check(smoothChanged&&smoothMoved&&validateTopology(smoothMesh.topology),
           "Smooth brush relaxes control-mesh vertices toward adjacent-vertex averages");
 
-    std::cout<<"Modeling geometry self-tests: "<<(13-failures)<<"/13 passed\\n";
+    const auto projected=nwras::view::project({0,0,9},{0,0,0},800,600,0,0);
+    check(projected.visible&&std::abs(projected.x-400.0f)<0.01f&&std::abs(projected.y-300.0f)<0.01f,
+          "viewport camera projects its target to viewport center");
+    const auto behind=nwras::view::project({0,0,1},{0,0,2},800,600,0,0);
+    check(!behind.visible,"viewport camera rejects points behind the near plane");
+    float testYaw=0,testPitch=0,testDistance=9;
+    nwras::view::orbit(testYaw,testPitch,20,1000);nwras::view::dolly(testDistance,1000);
+    check(testYaw>0&&testPitch==85.0f&&testDistance==3.0f,
+          "viewport orbit and dolly enforce stable camera limits");
+    std::cout<<"Viewport and modeling self-tests: "<<(16-failures)<<"/16 passed\\n";
     return failures==0?0:1;
 }
 
