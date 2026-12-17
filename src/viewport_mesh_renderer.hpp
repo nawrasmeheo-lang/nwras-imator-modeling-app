@@ -2,13 +2,22 @@
 #include <GLFW/glfw3.h>
 #include <vector>
 #include <iostream>
+#include <cstddef>
+#ifndef GL_ARRAY_BUFFER
+#define GL_ARRAY_BUFFER 0x8892
+#define GL_DYNAMIC_DRAW 0x88E8
+#define GL_VERTEX_SHADER 0x8B31
+#define GL_FRAGMENT_SHADER 0x8B30
+#define GL_COMPILE_STATUS 0x8B81
+#define GL_LINK_STATUS 0x8B82
+#endif
 namespace nwras::render {
 class MeshRenderer {
 using GenVAO=void(APIENTRY*)(GLsizei,GLuint*); using BindVAO=void(APIENTRY*)(GLuint);
 using GenBuf=void(APIENTRY*)(GLsizei,GLuint*); using BindBuf=void(APIENTRY*)(GLenum,GLuint);
-using BufData=void(APIENTRY*)(GLenum,GLsizeiptr,const void*,GLenum); using EnableAttr=void(APIENTRY*)(GLuint);
+using BufData=void(APIENTRY*)(GLenum,std::ptrdiff_t,const void*,GLenum); using EnableAttr=void(APIENTRY*)(GLuint);
 using AttrPtr=void(APIENTRY*)(GLuint,GLint,GLenum,GLboolean,GLsizei,const void*);
-using CreateShader=GLuint(APIENTRY*)(GLenum); using ShaderSource=void(APIENTRY*)(GLuint,GLsizei,const GLchar*const*,const GLint*);
+using CreateShader=GLuint(APIENTRY*)(GLenum); using ShaderSource=void(APIENTRY*)(GLuint,GLsizei,const char*const*,const GLint*);
 using CompileShader=void(APIENTRY*)(GLuint); using GetShader=void(APIENTRY*)(GLuint,GLenum,GLint*);
 using ShaderLog=void(APIENTRY*)(GLuint,GLsizei,GLsizei*,GLchar*); using CreateProgram=GLuint(APIENTRY*)();
 using Attach=void(APIENTRY*)(GLuint,GLuint); using Link=void(APIENTRY*)(GLuint); using GetProgram=void(APIENTRY*)(GLuint,GLenum,GLint*);
