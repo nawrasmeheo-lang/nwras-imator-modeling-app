@@ -75,6 +75,8 @@ EditTopology componentModalStartTopology;
 double editTransformStartX=0.0,editTransformStartY=0.0;
 double componentModalStartX=0.0,componentModalStartY=0.0;
 int editTransformAxis=0;
+enum class EditTransformKind { Move, Rotate, Scale };
+EditTransformKind editTransformKind=EditTransformKind::Move;
 const char* appModeLabel(AppMode mode) {
     switch(mode) {
     case AppMode::Object:return "OBJECT MODE";
@@ -2079,15 +2081,29 @@ void cursorMove(GLFWwindow* w,double x,double y) {
     if(editTransformModal&&selected>=0&&selected<int(objects.size())) {
         auto& obj=objects[size_t(selected)];
         EditTopology moved=editTransformStartTopology;
-        Vec3 worldDelta=cameraPlaneDelta(float(x-editTransformStartX),float(y-editTransformStartY));
-        if(editTransformAxis==1){worldDelta.y=0;worldDelta.z=0;}
-        else if(editTransformAxis==2){worldDelta.x=0;worldDelta.z=0;}
-        else if(editTransformAxis==3){worldDelta.x=0;worldDelta.y=0;}
-        const Vec3 localDelta=worldDeltaToObjectLocal(obj,worldDelta);
         const auto affected=selectedEditVertices(moved,editSelectionMode,editSelection);
-        for(int index:affected) {
-            auto& p=moved.vertices[size_t(index)];
-            p.x+=localDelta.x;p.y+=localDelta.y;p.z+=localDelta.z;
+        Vec3 pivot{0,0,0};
+        for(int index:affected){const auto& p=editTransformStartTopology.vertices[size_t(index)];pivot.x+=p.x;pivot.y+=p.y;pivot.z+=p.z;}
+        if(!affected.empty()){const float inv=1.0f/float(affected.size());pivot.x*=inv;pivot.y*=inv;pivot.z*=inv;}
+        const float dx=float(x-editTransformStartX),dy=float(y-editTransformStartY);
+        if(editTransformKind==EditTransformKind::Move) {
+            Vec3 worldDelta=cameraPlaneDelta(dx,dy);
+            if(editTransformAxis==1){worldDelta.y=0;worldDelta.z=0;}
+            else if(editTransformAxis==2){worldDelta.x=0;worldDelta.z=0;}
+            else if(editTransformAxis==3){worldDelta.x=0;worldDelta.y=0;}
+            const Vec3 localDelta=worldDeltaToObjectLocal(obj,worldDelta);
+            for(int index:affected){auto& p=moved.vertices[size_t(index)];p.x+=localDelta.x;p.y+=localDelta.y;p.z+=localDelta.z;}
+        } else if(editTransformKind==EditTransformKind::Scale) {
+            const float factor=std::clamp(1.0f+(dx-dy)*0.005f,0.05f,10.0f);
+            for(int index:affected){auto& p=moved.vertices[size_t(index)];p={pivot.x+(p.x-pivot.x)*factor,pivot.y+(p.y-pivot.y)*factor,pivot.z+(p.z-pivot.z)*factor};}
+        } else {
+            const float angle=(dx-dy)*0.7f*PI/180.0f,c=std::cos(angle),sn=std::sin(angle);
+            for(int index:affected) {
+                auto& p=moved.vertices[size_t(index)];float a=p.x-pivot.x,b=p.y-pivot.y,d=p.z-pivot.z;
+                if(editTransformAxis==1){p.y=pivot.y+b*c-d*sn;p.z=pivot.z+b*sn+d*c;}
+                else if(editTransformAxis==3){p.x=pivot.x+a*c-b*sn;p.y=pivot.y+a*sn+b*c;}
+                else {p.x=pivot.x+a*c+d*sn;p.z=pivot.z=-0.0f+pivot.z-a*sn+d*c;}
+            }
         }
         if(!affected.empty())rebuildMeshFromTopology(obj,moved);
         updateTitle(w);return;
@@ -2257,10 +2273,11 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
         if(k==GLFW_KEY_2){editSelectionMode=EditSelectionMode::Edge;editSelection=-1;return;}
         if(k==GLFW_KEY_3){editSelectionMode=EditSelectionMode::Face;editSelection=-1;return;}
     }
-    if(k==GLFW_KEY_G&&editMode&&selected>=0&&selected<int(objects.size())&&editSelection>=0) {
+    if((k==GLFW_KEY_G||k==GLFW_KEY_R||k==GLFW_KEY_S)&&editMode&&selected>=0&&selected<int(objects.size())&&editSelection>=0) {
         auto& obj=objects[size_t(selected)];
         editTransformStartTopology=buildEditTopology(obj);
         if(!selectedEditVertices(editTransformStartTopology,editSelectionMode,editSelection).empty()) {
+            editTransformKind=k==GLFW_KEY_G?EditTransformKind::Move:k==GLFW_KEY_R?EditTransformKind::Rotate:EditTransformKind::Scale;
             glfwGetCursorPos(w,&editTransformStartX,&editTransformStartY);
             editTransformModal=true;editTransformAxis=0;transformModal=false;dragging=false;transformDragging=false;return;
         }
