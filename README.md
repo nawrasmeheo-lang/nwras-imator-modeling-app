@@ -56,6 +56,14 @@ The workflow runs the built-in topology and sculpt self-tests before uploading t
 
 These are Blender-inspired bindings for the operations currently implemented. Full Blender parity is not claimed; for example, modal G/R/S transforms, multi-component selection, selection-all/deselect, and Undo/Redo still need implementation.
 
+## Viewport and transform correctness updates
+
+- Selected-object wireframes are drawn from polygon topology rather than every render-triangle edge, so quad triangulation diagonals are not presented as real mesh edges.
+- Edit Mode vertices, edges, and selected-face overlays are rendered in the 3D camera/depth space. Hidden rear-side components are no longer intentionally drawn through the front surface.
+- Transform gizmo axis handles are projected from the actual world X/Y/Z directions into the current camera view. Dragging an axis handle moves along that world axis instead of using unrelated fixed screen-pixel offsets.
+
+These changes improve the viewport and gizmo behavior but do not yet provide Blender's full modal G/R/S transform workflow, snapping, pivot controls, or local-orientation modes.
+
 ## Modeling tool constraints
 
 - Loop Cut follows quad strips and currently rejects unsupported non-quad edge flow.
