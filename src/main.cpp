@@ -1440,32 +1440,50 @@ bool selectEditComponentAt(double x,double y,int width,int height) {
     auto cameraDepth=[](const Vec3& p) {
         return nwras::view::toCameraSpace({yaw,pitch,distance},{p.x,p.y,p.z}).z;
     };
+    struct PickTriangle {double ax,ay,bx,by,cx,cy,da,db,dc;};
+    constexpr int pickCellSize=32;
+    const int pickCols=std::max(1,(width+pickCellSize-1)/pickCellSize);
+    const int pickRows=std::max(1,(height+pickCellSize-1)/pickCellSize);
+    std::vector<std::vector<PickTriangle>> pickBins(size_t(pickCols*pickRows));
+    for(const auto& face:topo.faces) {
+        if(face.vertices.size()<3)continue;
+        const Vec3& a=topo.vertices[size_t(face.vertices[0])];
+        for(size_t j=1;j+1<face.vertices.size();++j) {
+            const Vec3& b=topo.vertices[size_t(face.vertices[j])];
+            const Vec3& c=topo.vertices[size_t(face.vertices[j+1])];
+            float ax,ay,bx,by,cx,cy;
+            projectEditPoint(obj,a,ax,ay,width,height);
+            projectEditPoint(obj,b,bx,by,width,height);
+            projectEditPoint(obj,c,cx,cy,width,height);
+            if(ax<0||bx<0||cx<0)continue;
+            const Vec3 wa=editPointWorld(obj,a),wb=editPointWorld(obj,b),wc=editPointWorld(obj,c);
+            const PickTriangle tri{ax,ay,bx,by,cx,cy,cameraDepth(wa),cameraDepth(wb),cameraDepth(wc)};
+            const double minX=std::min({double(ax),double(bx),double(cx)}),maxX=std::max({double(ax),double(bx),double(cx)});
+            const double minY=std::min({double(ay),double(by),double(cy)}),maxY=std::max({double(ay),double(by),double(cy)});
+            if(maxX<viewportX||minX>viewportX+width||maxY<viewportY||minY>viewportY+height)continue;
+            const int c0=std::clamp(int(std::floor((minX-viewportX)/pickCellSize)),0,pickCols-1);
+            const int c1=std::clamp(int(std::floor((maxX-viewportX)/pickCellSize)),0,pickCols-1);
+            const int r0=std::clamp(int(std::floor((minY-viewportY)/pickCellSize)),0,pickRows-1);
+            const int r1=std::clamp(int(std::floor((maxY-viewportY)/pickCellSize)),0,pickRows-1);
+            for(int row=r0;row<=r1;++row)for(int col=c0;col<=c1;++col)
+                pickBins[size_t(row*pickCols+col)].push_back(tri);
+        }
+    }
     auto occludedAt=[&](double px,double py,double componentDepth) {
-        for(const auto& face:topo.faces) {
-            if(face.vertices.size()<3)continue;
-            const Vec3& a=topo.vertices[size_t(face.vertices[0])];
-            for(size_t j=1;j+1<face.vertices.size();++j) {
-                const Vec3& b=topo.vertices[size_t(face.vertices[j])];
-                const Vec3& c=topo.vertices[size_t(face.vertices[j+1])];
-                float ax,ay,bx,by,cx,cy;
-                projectEditPoint(obj,a,ax,ay,width,height);
-                projectEditPoint(obj,b,bx,by,width,height);
-                projectEditPoint(obj,c,cx,cy,width,height);
-                if(ax<0||bx<0||cx<0)continue;
-                const double den=(by-cy)*(ax-cx)+(cx-bx)*(ay-cy);
-                if(std::abs(den)<1e-9)continue;
-                const double u=((by-cy)*(px-cx)+(cx-bx)*(py-cy))/den;
-                const double v=((cy-ay)*(px-cx)+(ax-cx)*(py-cy))/den;
-                const double w=1.0-u-v;
-                if(u<-1e-5||v<-1e-5||w<-1e-5)continue;
-                const Vec3 wa=editPointWorld(obj,a),wb=editPointWorld(obj,b),wc=editPointWorld(obj,c);
-                const double da=cameraDepth(wa),db=cameraDepth(wb),dc=cameraDepth(wc);
-                if(da>=-0.0001||db>=-0.0001||dc>=-0.0001)continue;
-                const double inverseDepth=u/(-da)+v/(-db)+w/(-dc);
-                if(inverseDepth<=0.0)continue;
-                const double surfaceDepth=-1.0/inverseDepth;
-                if(surfaceDepth>componentDepth+0.002)return true;
-            }
+        const int col=int(std::floor((px-viewportX)/pickCellSize));
+        const int row=int(std::floor((py-viewportY)/pickCellSize));
+        if(col<0||col>=pickCols||row<0||row>=pickRows)return false;
+        for(const auto& tri:pickBins[size_t(row*pickCols+col)]) {
+            const double den=(tri.by-tri.cy)*(tri.ax-tri.cx)+(tri.cx-tri.bx)*(tri.ay-tri.cy);
+            if(std::abs(den)<1e-9)continue;
+            const double u=((tri.by-tri.cy)*(px-tri.cx)+(tri.cx-tri.bx)*(py-tri.cy))/den;
+            const double v=((tri.cy-tri.ay)*(px-tri.cx)+(tri.ax-tri.cx)*(py-tri.cy))/den;
+            const double w=1.0-u-v;
+            if(u<-1e-5||v<-1e-5||w<-1e-5)continue;
+            if(tri.da>=-0.0001||tri.db>=-0.0001||tri.dc>=-0.0001)continue;
+            const double inverseDepth=u/(-tri.da)+v/(-tri.db)+w/(-tri.dc);
+            if(inverseDepth<=0.0)continue;
+            if(-1.0/inverseDepth>componentDepth+0.002)return true;
         }
         return false;
     };
