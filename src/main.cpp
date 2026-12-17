@@ -2130,7 +2130,7 @@ void cursorMove(GLFWwindow* w,double x,double y) {
         const int face=componentModalFace;
         rebuildMeshFromTopology(obj,componentModalStartTopology);
         int nextSelection=face;
-        if(extrudeModal)extrudeSelectedFace(obj,nextSelection,std::clamp(delta,-3.0f,3.0f));
+        if(extrudeModal)extrudeSelectedFace(obj,nextSelection,std::clamp(0.5f+delta,-3.0f,3.0f));
         else insetSelectedFace(obj,nextSelection,std::clamp(0.25f+delta,0.01f,0.90f));
         editSelection=nextSelection;updateTitle(w);return;
     }
@@ -2354,14 +2354,20 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
         return;
     }
     if(k==GLFW_KEY_E && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Face && editSelection>=0) {
-        componentModalStartTopology=buildEditTopology(objects[size_t(selected)]);
+        auto& obj=objects[size_t(selected)];
+        componentModalStartTopology=buildEditTopology(obj);
         componentModalFace=editSelection;glfwGetCursorPos(w,&componentModalStartX,&componentModalStartY);
-        extrudeModal=true;insetModal=false;return;
+        int initialSelection=editSelection;
+        if(!extrudeSelectedFace(obj,initialSelection,0.5f))return;
+        editSelection=initialSelection;extrudeModal=true;insetModal=false;return;
     }
     if(k==GLFW_KEY_I && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Face && editSelection>=0) {
-        componentModalStartTopology=buildEditTopology(objects[size_t(selected)]);
+        auto& obj=objects[size_t(selected)];
+        componentModalStartTopology=buildEditTopology(obj);
         componentModalFace=editSelection;glfwGetCursorPos(w,&componentModalStartX,&componentModalStartY);
-        insetModal=true;extrudeModal=false;return;
+        int initialSelection=editSelection;
+        if(!insetSelectedFace(obj,initialSelection,0.25f))return;
+        editSelection=initialSelection;insetModal=true;extrudeModal=false;return;
     }
     if(k==GLFW_KEY_M && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Vertex) {
         if(mergeSelectedVertex(objects[size_t(selected)],editSelection))std::cout<<"Merged selected vertex to nearest vertex.\\n";
