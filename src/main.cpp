@@ -375,10 +375,9 @@ EditTopology buildEditTopologyFromTriangles(const MeshObject& obj) {
         if(la>1e-8f) {
             for(size_t j=i+1;j<triangles.size();++j) {
                 if(used[j])continue;
-                const Triangle& b=triangles[j];int shared[2]={-1,-1},count=0,other=-1;
+                const Triangle& b=triangles[j];int shared[2]={-1,-1},count=0;
                 for(int av:a.v)for(int bv:b.v)if(av==bv&&count<2)shared[count++]=av;
                 if(count!=2)continue;
-                for(int bv:b.v)if(bv!=shared[0]&&bv!=shared[1])other=bv;
                 const Vec3 nb=normal(b);const float lb=std::sqrt(nb.x*nb.x+nb.y*nb.y+nb.z*nb.z);
                 if(lb<1e-8f)continue;
                 const float alignment=(na.x*nb.x+na.y*nb.y+na.z*nb.z)/(la*lb);
