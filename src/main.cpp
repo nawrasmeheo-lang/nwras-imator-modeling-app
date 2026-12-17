@@ -1093,20 +1093,21 @@ bool bevelSelectedEdge(MeshObject& obj,int& selection,int segments=1,float width
     Vec3 bulge{n0.x+n1.x,n0.y+n1.y,n0.z+n1.z};
     const float bl=std::sqrt(bulge.x*bulge.x+bulge.y*bulge.y+bulge.z*bulge.z);
     if(bl>1e-6f){bulge.x/=bl;bulge.y/=bl;bulge.z/=bl;}
-    std::vector<int> rowA{cuts[0][0]},rowB{cuts[0][1]};
+    // Each row follows one adjacent face's cut edge from endpoint A to B.
+    std::vector<int> rowA{cuts[0][0]},rowB{cuts[1][0]};
     for(int step=1;step<segments;++step) {
         const float t=float(step)/float(segments);
         const float offset=std::sin(PI*t)*width*.12f;
         const Vec3& a0=result.vertices[size_t(cuts[0][0])];
-        const Vec3& a1=result.vertices[size_t(cuts[1][0])];
-        const Vec3& b0=result.vertices[size_t(cuts[0][1])];
+        const Vec3& a1=result.vertices[size_t(cuts[0][1])];
+        const Vec3& b0=result.vertices[size_t(cuts[1][0])];
         const Vec3& b1=result.vertices[size_t(cuts[1][1])];
         result.vertices.push_back({a0.x+(a1.x-a0.x)*t+bulge.x*offset,a0.y+(a1.y-a0.y)*t+bulge.y*offset,a0.z+(a1.z-a0.z)*t+bulge.z*offset});
         rowA.push_back(int(result.vertices.size())-1);
         result.vertices.push_back({b0.x+(b1.x-b0.x)*t+bulge.x*offset,b0.y+(b1.y-b0.y)*t+bulge.y*offset,b0.z+(b1.z-b0.z)*t+bulge.z*offset});
         rowB.push_back(int(result.vertices.size())-1);
     }
-    rowA.push_back(cuts[1][0]);rowB.push_back(cuts[1][1]);
+    rowA.push_back(cuts[0][1]);rowB.push_back(cuts[1][1]);
     for(int i=0;i<segments;++i)
         result.faces.push_back({{rowA[size_t(i)],rowB[size_t(i)],rowB[size_t(i+1)],rowA[size_t(i+1)]}});
     if(!validateTopology(result))return false;
