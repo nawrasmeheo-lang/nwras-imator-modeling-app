@@ -116,6 +116,15 @@ The left tool shelf changes its icon set according to the active mode; Vertex / 
 
 This is the workspace foundation for the remaining modes. Grab and Inflate now perform basic control-mesh sculpt deformation; Draw, Smooth, weight assignment, texture painting, and vertex-color painting are not yet implemented. Object Mode and Edit Mode retain their existing modeling behavior.
 
+## Object transforms (keyboard modal foundation)
+
+- **G:** begin Move; move the mouse to adjust, optionally press **X**, **Y**, or **Z** to constrain to a world axis, then **Enter** to confirm or **Esc** to restore the starting transform.
+- **R:** begin Rotate; mouse movement rotates around the selected axis (Y is the default); press **X/Y/Z** to choose an axis, then **Enter** or **Esc**.
+- **S:** begin uniform Scale; mouse movement adjusts the selected object's uniform scale; **Enter** confirms and **Esc** restores the starting value.
+- Object rotation is now stored on X, Y, and Z and applied consistently to object rendering and Edit Mode component projection.
+
+This is an initial modal interaction pass, not full Blender parity: free Move currently uses a simple viewport-plane mapping, Scale remains uniform (axis-constrained scale is not implemented), and the legacy mouse gizmo path remains available. Transform undo/redo and snapping are not implemented yet.
+
 ## Modifier stack (Stage 6)
 
 Modifiers are evaluated non-destructively for viewport rendering; Edit Mode continues to operate on the original control mesh.
