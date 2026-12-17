@@ -12,7 +12,7 @@ set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 
 # Keep the native build independent of the Wayland scanner tool.
 # X11 is sufficient for the Linux CI runner and remains compatible with
-# the lightweight OpenGL 2.1 viewport target.
+# the lightweight OpenGL 3.3 compatibility-profile viewport target.
 if(UNIX AND NOT APPLE)
     set(GLFW_BUILD_WAYLAND OFF CACHE BOOL "" FORCE)
     set(GLFW_BUILD_X11 ON CACHE BOOL "" FORCE)
