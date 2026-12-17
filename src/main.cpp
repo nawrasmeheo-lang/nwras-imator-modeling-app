@@ -68,8 +68,12 @@ enum class EditSelectionMode { Vertex, Edge, Face };
 EditSelectionMode editSelectionMode=EditSelectionMode::Vertex;
 int editSelection=-1;
 bool editTransformModal=false;
+bool extrudeModal=false,insetModal=false;
+int componentModalFace=-1;
 EditTopology editTransformStartTopology;
+EditTopology componentModalStartTopology;
 double editTransformStartX=0.0,editTransformStartY=0.0;
+double componentModalStartX=0.0,componentModalStartY=0.0;
 int editTransformAxis=0;
 const char* appModeLabel(AppMode mode) {
     switch(mode) {
@@ -570,11 +574,11 @@ Vec3 faceNormal(const EditTopology& topo,const EditFace& face) {
     if(length<1e-8f)return {0,1,0};
     return {n.x/length,n.y/length,n.z/length};
 }
-bool extrudeSelectedFace(MeshObject& obj,int& selection) {
+bool extrudeSelectedFace(MeshObject& obj,int& selection,float distance=0.5f) {
     EditTopology topo=buildEditTopology(obj);
     if(selection<0||selection>=int(topo.faces.size()))return false;
     const EditFace chosen=topo.faces[size_t(selection)];
-    const Vec3 n=faceNormal(topo,chosen);const float distance=.5f;
+    const Vec3 n=faceNormal(topo,chosen);
     EditTopology result;result.vertices=topo.vertices;
     for(size_t i=0;i<topo.faces.size();++i)if(int(i)!=selection)result.faces.push_back(topo.faces[i]);
     std::vector<int> cap;cap.reserve(chosen.vertices.size());
@@ -590,7 +594,7 @@ bool extrudeSelectedFace(MeshObject& obj,int& selection) {
     result.faces.push_back({cap});
     if(!validateTopology(result))return false;rebuildMeshFromTopology(obj,result);selection=int(result.faces.size())-1;return true;
 }
-bool insetSelectedFace(MeshObject& obj,int& selection) {
+bool insetSelectedFace(MeshObject& obj,int& selection,float inset=0.25f) {
     EditTopology topo=buildEditTopology(obj);
     if(selection<0||selection>=int(topo.faces.size()))return false;
     const EditFace chosen=topo.faces[size_t(selection)];
@@ -600,7 +604,7 @@ bool insetSelectedFace(MeshObject& obj,int& selection) {
     EditTopology result;result.vertices=topo.vertices;
     for(size_t i=0;i<topo.faces.size();++i)if(int(i)!=selection)result.faces.push_back(topo.faces[i]);
     std::vector<int> inner;inner.reserve(chosen.vertices.size());
-    constexpr float inset=.25f;
+    inset=std::clamp(inset,0.01f,0.90f);
     for(int old:chosen.vertices) {
         const Vec3& p=topo.vertices[size_t(old)];
         result.vertices.push_back({p.x+(center.x-p.x)*inset,p.y+(center.y-p.y)*inset,p.z+(center.z-p.z)*inset});
@@ -2062,6 +2066,16 @@ void cursorMove(GLFWwindow* w,double x,double y) {
         sculptStrokeLastX=x;sculptStrokeLastY=y;return;
     }
     if(knifeDrawing){knifeEndX=x;knifeEndY=y;return;}
+    if((extrudeModal||insetModal)&&selected>=0&&selected<int(objects.size())) {
+        auto& obj=objects[size_t(selected)];
+        const float delta=float(componentModalStartY-y)*0.01f;
+        const int face=componentModalFace;
+        rebuildMeshFromTopology(obj,componentModalStartTopology);
+        int nextSelection=face;
+        if(extrudeModal)extrudeSelectedFace(obj,nextSelection,std::clamp(delta,-3.0f,3.0f));
+        else insetSelectedFace(obj,nextSelection,std::clamp(0.25f+delta,0.01f,0.90f));
+        editSelection=nextSelection;updateTitle(w);return;
+    }
     if(editTransformModal&&selected>=0&&selected<int(objects.size())) {
         auto& obj=objects[size_t(selected)];
         EditTopology moved=editTransformStartTopology;
@@ -2110,6 +2124,10 @@ void scroll(GLFWwindow* w,double,double y){
 void key(GLFWwindow* w,int k,int,int action,int mods) {
     if(action!=GLFW_PRESS&&action!=GLFW_REPEAT)return;
     if(k==GLFW_KEY_ESCAPE) {
+        if((extrudeModal||insetModal)&&selected>=0&&selected<int(objects.size())) {
+            rebuildMeshFromTopology(objects[size_t(selected)],componentModalStartTopology);
+            extrudeModal=false;insetModal=false;editSelection=componentModalFace;updateTitle(w);return;
+        }
         if(editTransformModal&&selected>=0&&selected<int(objects.size())) {
             rebuildMeshFromTopology(objects[size_t(selected)],editTransformStartTopology);
             editTransformModal=false;editTransformAxis=0;updateTitle(w);return;
@@ -2124,6 +2142,10 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
     // Keep the knife interaction modal: unrelated shortcuts must not change
     // selection, tools, or scene objects while the user is drawing a cut.
     if(knifeDrawing)return;
+    if(extrudeModal||insetModal) {
+        if(k==GLFW_KEY_ENTER||k==GLFW_KEY_KP_ENTER){extrudeModal=false;insetModal=false;updateTitle(w);}
+        return;
+    }
     if(editTransformModal) {
         if(k==GLFW_KEY_X){editTransformAxis=1;return;}
         if(k==GLFW_KEY_Y){editTransformAxis=2;return;}
@@ -2252,11 +2274,15 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
         }
         return;
     }
-    if(k==GLFW_KEY_E && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Face) {
-        if(extrudeSelectedFace(objects[size_t(selected)],editSelection))std::cout<<"Extruded selected face.\\n";
+    if(k==GLFW_KEY_E && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Face && editSelection>=0) {
+        componentModalStartTopology=buildEditTopology(objects[size_t(selected)]);
+        componentModalFace=editSelection;glfwGetCursorPos(w,&componentModalStartX,&componentModalStartY);
+        extrudeModal=true;insetModal=false;return;
     }
-    if(k==GLFW_KEY_I && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Face) {
-        if(insetSelectedFace(objects[size_t(selected)],editSelection))std::cout<<"Inset selected face.\\n";
+    if(k==GLFW_KEY_I && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Face && editSelection>=0) {
+        componentModalStartTopology=buildEditTopology(objects[size_t(selected)]);
+        componentModalFace=editSelection;glfwGetCursorPos(w,&componentModalStartX,&componentModalStartY);
+        insetModal=true;extrudeModal=false;return;
     }
     if(k==GLFW_KEY_M && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Vertex) {
         if(mergeSelectedVertex(objects[size_t(selected)],editSelection))std::cout<<"Merged selected vertex to nearest vertex.\\n";
