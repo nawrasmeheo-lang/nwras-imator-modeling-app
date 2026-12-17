@@ -96,6 +96,23 @@ Vec3 transformStartPosition{0,0,0};
 float transformStartRotation=0,transformStartScale=1;
 int viewportWidth=786,viewportHeight=570,viewportX=90,viewportY=145;
 
+// Convert viewport pixel movement into world-space motion on the camera-facing plane.
+Vec3 cameraPlaneDelta(float dx,float dy) {
+    const float yawRad=yaw*PI/180.0f;
+    const float pitchRad=pitch*PI/180.0f;
+    const float safeHeight=float(std::max(viewportHeight,1));
+    const float worldPerPixel=(2.0f*std::max(distance,0.1f)*std::tan(PI/8.0f))/safeHeight;
+    const float screenRight=dx*worldPerPixel;
+    const float screenUp=-dy*worldPerPixel;
+    const float rightX=std::cos(yawRad),rightZ=std::sin(yawRad);
+    const float upX=std::sin(pitchRad)*std::sin(yawRad);
+    const float upY=std::cos(pitchRad);
+    const float upZ=-std::sin(pitchRad)*std::cos(yawRad);
+    return {rightX*screenRight+upX*screenUp,
+            upY*screenUp,
+            rightZ*screenRight+upZ*screenUp};
+}
+
 void drawGrid() {
     glLineWidth(1); glBegin(GL_LINES);
     for(int i=-20;i<=20;++i) {
@@ -1979,7 +1996,7 @@ void cursorMove(GLFWwindow* w,double x,double y) {
         sculptStrokeLastX=x;sculptStrokeLastY=y;return;
     }
     if(knifeDrawing){knifeEndX=x;knifeEndY=y;return;}
-    if(transformModal&&selected>=0&&selected<int(objects.size())) {auto& obj=objects[size_t(selected)];const float dx=float(x-transformStartX),dy=float(y-transformStartY);if(activeTool==TransformTool::Move){if(modalTransformAxis==0){obj.position=transformStartPosition;obj.position.x+=dx*.012f;obj.position.y-=dy*.012f;}else{float x0,y0,x1,y1;projectedGizmoAxis(modalTransformAxis,x0,y0,x1,y1);const double vx=x1-x0,vy=y1-y0,len=vx*vx+vy*vy;const float amount=len>1.0?float(((dx*vx+dy*vy)/len)*1.8):0.0f;obj.position=transformStartPosition;if(modalTransformAxis==1)obj.position.x+=amount;else if(modalTransformAxis==2)obj.position.y+=amount;else obj.position.z+=amount;}}else if(activeTool==TransformTool::Rotate){const float angle=(dx-dy)*.7f;obj.rotationX=transformStartRotationX;obj.rotationY=transformStartRotationY;obj.rotationZ=transformStartRotationZ;if(modalTransformAxis==1)obj.rotationX+=angle;else if(modalTransformAxis==2)obj.rotationY+=angle;else if(modalTransformAxis==3)obj.rotationZ+=angle;else obj.rotationY+=angle;}else obj.scale=std::clamp(transformStartScale+(dx-dy)*.005f,.05f,10.0f);updateTitle(w);return;}
+    if(transformModal&&selected>=0&&selected<int(objects.size())) {auto& obj=objects[size_t(selected)];const float dx=float(x-transformStartX),dy=float(y-transformStartY);if(activeTool==TransformTool::Move){if(modalTransformAxis==0){const Vec3 delta=cameraPlaneDelta(dx,dy);obj.position={transformStartPosition.x+delta.x,transformStartPosition.y+delta.y,transformStartPosition.z+delta.z};}else{float x0,y0,x1,y1;projectedGizmoAxis(modalTransformAxis,x0,y0,x1,y1);const double vx=x1-x0,vy=y1-y0,len=vx*vx+vy*vy;const float amount=len>1.0?float(((dx*vx+dy*vy)/len)*1.8):0.0f;obj.position=transformStartPosition;if(modalTransformAxis==1)obj.position.x+=amount;else if(modalTransformAxis==2)obj.position.y+=amount;else obj.position.z+=amount;}}else if(activeTool==TransformTool::Rotate){const float angle=(dx-dy)*.7f;obj.rotationX=transformStartRotationX;obj.rotationY=transformStartRotationY;obj.rotationZ=transformStartRotationZ;if(modalTransformAxis==1)obj.rotationX+=angle;else if(modalTransformAxis==2)obj.rotationY+=angle;else if(modalTransformAxis==3)obj.rotationZ+=angle;else obj.rotationY+=angle;}else obj.scale=std::clamp(transformStartScale+(dx-dy)*.005f,.05f,10.0f);updateTitle(w);return;}
     if(transformDragging&&selected>=0&&selected<int(objects.size())) {
         auto& obj=objects[size_t(selected)];float dx=float(x-transformStartX),dy=float(y-transformStartY);
         if(activeTool==TransformTool::Move) {
@@ -2291,7 +2308,11 @@ int runModifierSelfTests() {
     nwras::view::orbit(testYaw,testPitch,20,1000);nwras::view::dolly(testDistance,1000);
     check(testYaw>0&&testPitch==85.0f&&testDistance==3.0f,
           "viewport orbit and dolly enforce stable camera limits");
-    std::cout<<"Viewport and modeling self-tests: "<<(16-failures)<<"/16 passed\\n";
+    const Vec3 cameraMove=cameraPlaneDelta(100.0f,50.0f);
+    check(std::isfinite(cameraMove.x)&&std::isfinite(cameraMove.y)&&std::isfinite(cameraMove.z)&&
+          std::abs(cameraMove.x)+std::abs(cameraMove.y)+std::abs(cameraMove.z)>0.0f,
+          "free object movement follows the viewport camera plane");
+    std::cout<<"Viewport and modeling self-tests: "<<(17-failures)<<"/17 passed\\n";
     return failures==0?0:1;
 }
 
