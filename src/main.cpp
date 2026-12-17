@@ -2148,7 +2148,13 @@ void cursorMove(GLFWwindow* w,double x,double y) {
             for(int index:affected){auto& p=moved.vertices[size_t(index)];p.x+=localDelta.x;p.y+=localDelta.y;p.z+=localDelta.z;}
         } else if(editTransformKind==EditTransformKind::Scale) {
             const float factor=std::clamp(1.0f+(dx-dy)*0.005f,0.05f,10.0f);
-            for(int index:affected){auto& p=moved.vertices[size_t(index)];p={pivot.x+(p.x-pivot.x)*factor,pivot.y+(p.y-pivot.y)*factor,pivot.z+(p.z-pivot.z)*factor};}
+            for(int index:affected) {
+                auto& p=moved.vertices[size_t(index)];
+                if(editTransformAxis==1)p.x=pivot.x+(p.x-pivot.x)*factor;
+                else if(editTransformAxis==2)p.y=pivot.y+(p.y-pivot.y)*factor;
+                else if(editTransformAxis==3)p.z=pivot.z+(p.z-pivot.z)*factor;
+                else p={pivot.x+(p.x-pivot.x)*factor,pivot.y+(p.y-pivot.y)*factor,pivot.z+(p.z-pivot.z)*factor};
+            }
         } else {
             const float angle=(dx-dy)*0.7f*PI/180.0f,c=std::cos(angle),sn=std::sin(angle);
             for(int index:affected) {
