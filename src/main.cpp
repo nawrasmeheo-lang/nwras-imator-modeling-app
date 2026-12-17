@@ -2021,46 +2021,52 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
     }
     if(k==GLFW_KEY_HOME){yaw=-35;pitch=28;distance=9;}
     if(k==GLFW_KEY_TAB && !(mods&GLFW_MOD_SHIFT)){setAppMode(editMode?AppMode::Object:AppMode::Edit);updateTitle(w);}
-    if(k==GLFW_KEY_V && editMode){editSelectionMode=EditSelectionMode::Vertex;editSelection=-1;}
-    if(k==GLFW_KEY_E && editMode && !(mods&GLFW_MOD_SHIFT)){editSelectionMode=EditSelectionMode::Edge;editSelection=-1;}
-    if(k==GLFW_KEY_E && editMode && (mods&GLFW_MOD_SHIFT) && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Face) {
+    // Blender-style Edit Mode component selection: 1=Vertex, 2=Edge, 3=Face.
+    if(editMode && !(mods&(GLFW_MOD_CONTROL|GLFW_MOD_ALT|GLFW_MOD_SHIFT))) {
+        if(k==GLFW_KEY_1){editSelectionMode=EditSelectionMode::Vertex;editSelection=-1;return;}
+        if(k==GLFW_KEY_2){editSelectionMode=EditSelectionMode::Edge;editSelection=-1;return;}
+        if(k==GLFW_KEY_3){editSelectionMode=EditSelectionMode::Face;editSelection=-1;return;}
+    }
+    if(k==GLFW_KEY_E && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Face) {
         if(extrudeSelectedFace(objects[size_t(selected)],editSelection))std::cout<<"Extruded selected face.\\n";
     }
     if(k==GLFW_KEY_I && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Face) {
         if(insetSelectedFace(objects[size_t(selected)],editSelection))std::cout<<"Inset selected face.\\n";
     }
-    if(k==GLFW_KEY_J && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Vertex) {
+    if(k==GLFW_KEY_M && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Vertex) {
         if(mergeSelectedVertex(objects[size_t(selected)],editSelection))std::cout<<"Merged selected vertex to nearest vertex.\\n";
     }
-    if(k==GLFW_KEY_K && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Edge) {
+    if(k==GLFW_KEY_F && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Edge) {
         if(fillBoundaryFromSelectedEdge(objects[size_t(selected)],editSelection))std::cout<<"Filled boundary loop.\\n";
     }
     if(k==GLFW_KEY_U && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Face) {
         if(subdivideSelectedFace(objects[size_t(selected)],editSelection))std::cout<<"Subdivided selected face.\\n";
     }
-    if(k==GLFW_KEY_B && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Edge && editSelection>=0) {
+    if(k==GLFW_KEY_B && (mods&GLFW_MOD_CONTROL) && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Edge && editSelection>=0) {
         bevelModal=true;bevelSegments=1;
     }
-    if(k==GLFW_KEY_N && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Face && editSelection>=0) {
+    if(k==GLFW_KEY_K && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Face && editSelection>=0) {
         knifeDrawing=true;knifeStartX=knifeEndX=0;knifeStartY=knifeEndY=0;
     }
     if(k==GLFW_KEY_H && editMode && selected>=0 && selected<int(objects.size())) {
         if(bridgeBoundaryLoops(objects[size_t(selected)],editSelection))std::cout<<"Bridged two boundary loops.\\n";
     }
-    if(k==GLFW_KEY_F && editMode){editSelectionMode=EditSelectionMode::Face;editSelection=-1;}
-    if(k==GLFW_KEY_G)activeTool=TransformTool::Move;
-    if(k==GLFW_KEY_R)activeTool=TransformTool::Rotate;
-    if(k==GLFW_KEY_S)activeTool=TransformTool::Scale;
-    if(k==GLFW_KEY_M&&!objects.empty()){objects[size_t(selected)].mirrorX=!objects[size_t(selected)].mirrorX;updateTitle(w);std::cout<<(objects[size_t(selected)].mirrorX?"Mirror X enabled: ":"Mirror X disabled: ")<<objects[size_t(selected)].name<<"\\n";}
-    if(k==GLFW_KEY_1)addObject(w,makeCube());
-    if(k==GLFW_KEY_2)addObject(w,makeSphere());
-    if(k==GLFW_KEY_3)addObject(w,makeCylinder());
-    if(k==GLFW_KEY_4)addObject(w,makePlane());
+    if(k==GLFW_KEY_G && appMode==AppMode::Object && !(mods&(GLFW_MOD_CONTROL|GLFW_MOD_ALT|GLFW_MOD_SHIFT)))activeTool=TransformTool::Move;
+    if(k==GLFW_KEY_R && appMode==AppMode::Object && !(mods&(GLFW_MOD_CONTROL|GLFW_MOD_ALT|GLFW_MOD_SHIFT)))activeTool=TransformTool::Rotate;
+    if(k==GLFW_KEY_S && appMode==AppMode::Object && !(mods&(GLFW_MOD_CONTROL|GLFW_MOD_ALT|GLFW_MOD_SHIFT)))activeTool=TransformTool::Scale;
+    if(k==GLFW_KEY_M && (mods&GLFW_MOD_SHIFT) && !editMode && !objects.empty()){objects[size_t(selected)].mirrorX=!objects[size_t(selected)].mirrorX;updateTitle(w);std::cout<<(objects[size_t(selected)].mirrorX?"Mirror X enabled: ":"Mirror X disabled: ")<<objects[size_t(selected)].name<<"\\n";}
+    // Keep primitive creation available without stealing Blender's Edit Mode 1/2/3 keys.
+    if(!editMode && (mods&GLFW_MOD_SHIFT)) {
+        if(k==GLFW_KEY_1)addObject(w,makeCube());
+        if(k==GLFW_KEY_2)addObject(w,makeSphere());
+        if(k==GLFW_KEY_3)addObject(w,makeCylinder());
+        if(k==GLFW_KEY_4)addObject(w,makePlane());
+    }
     if(k==GLFW_KEY_TAB && (mods&GLFW_MOD_SHIFT) && !objects.empty() && !editMode){selected=(selected+int(objects.size())-1)%int(objects.size());updateTitle(w);printObjects();}
-    if((k==GLFW_KEY_DELETE||k==GLFW_KEY_BACKSPACE)&&!objects.empty()) {
+    if((k==GLFW_KEY_X||k==GLFW_KEY_DELETE||k==GLFW_KEY_BACKSPACE)&&!objects.empty() && !(mods&(GLFW_MOD_CONTROL|GLFW_MOD_ALT))) {
         objects.erase(objects.begin()+selected);selected=objects.empty()?-1:std::min(selected,int(objects.size())-1);updateTitle(w);printObjects();
     }
-    if(k==GLFW_KEY_D&&(mods&GLFW_MOD_CONTROL)&&!objects.empty()) {
+    if(k==GLFW_KEY_D&&(mods&GLFW_MOD_SHIFT)&&!objects.empty() && !(mods&GLFW_MOD_CONTROL)) {
         MeshObject copy=objects[size_t(selected)];copy.name+=" Copy";copy.position.x+=1;copy.position.z+=1;
         objects.push_back(std::move(copy));selected=int(objects.size())-1;updateTitle(w);printObjects();
     }
