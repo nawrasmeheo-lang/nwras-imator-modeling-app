@@ -32,7 +32,7 @@ using CreateShader=GLuint(APIENTRY*)(GLenum); using ShaderSource=void(APIENTRY*)
 using CompileShader=void(APIENTRY*)(GLuint); using GetShader=void(APIENTRY*)(GLuint,GLenum,GLint*);
 using ShaderLog=void(APIENTRY*)(GLuint,GLsizei,GLsizei*,char*); using CreateProgram=GLuint(APIENTRY*)();
 using Attach=void(APIENTRY*)(GLuint,GLuint); using Link=void(APIENTRY*)(GLuint); using GetProgram=void(APIENTRY*)(GLuint,GLenum,GLint*);
-using ProgramLog=void(APIENTRY*)(GLuint,GLsizei,GLsizei*,GLchar*); using DeleteShader=void(APIENTRY*)(GLuint);
+using ProgramLog=void(APIENTRY*)(GLuint,GLsizei,GLsizei*,char*); using DeleteShader=void(APIENTRY*)(GLuint);
 using Use=void(APIENTRY*)(GLuint); using UniformLoc=GLint(APIENTRY*)(GLuint,const char*);
 using UniformMat=void(APIENTRY*)(GLint,GLsizei,GLboolean,const GLfloat*); using Uniform3=void(APIENTRY*)(GLint,GLfloat,GLfloat,GLfloat); using Uniform1i=void(APIENTRY*)(GLint,GLint);
 using Draw=void(APIENTRY*)(GLenum,GLint,GLsizei);
