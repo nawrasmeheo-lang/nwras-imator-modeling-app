@@ -67,6 +67,9 @@ bool editMode=false;
 enum class EditSelectionMode { Vertex, Edge, Face };
 EditSelectionMode editSelectionMode=EditSelectionMode::Vertex;
 int editSelection=-1;
+bool editTransformModal=false;
+EditTopology editTransformStartTopology;
+double editTransformStartX=0.0,editTransformStartY=0.0;
 const char* appModeLabel(AppMode mode) {
     switch(mode) {
     case AppMode::Object:return "OBJECT MODE";
@@ -80,6 +83,7 @@ const char* appModeLabel(AppMode mode) {
 }
 void setAppMode(AppMode mode) {
     appMode=mode;editMode=(mode==AppMode::Edit);modeDropdownOpen=false;
+    editTransformModal=false;
     editSelection=-1;transformDragging=false;transformModal=false;sculptStrokeActive=false;
 }
 int modifierSelection=-1;
@@ -97,6 +101,28 @@ float transformStartRotation=0,transformStartScale=1;
 int viewportWidth=786,viewportHeight=570,viewportX=90,viewportY=145;
 
 // Convert viewport pixel movement into world-space motion on the camera-facing plane.
+Vec3 worldDeltaToObjectLocal(const MeshObject& obj,const Vec3& delta) {
+    const float rx=-obj.rotationX*PI/180.0f,ry=-obj.rotationY*PI/180.0f,rz=-obj.rotationZ*PI/180.0f;
+    Vec3 p=delta;
+    float c=std::cos(rz),sn=std::sin(rz);p={c*p.x-sn*p.y,sn*p.x+c*p.y,p.z};
+    c=std::cos(ry);sn=std::sin(ry);p={c*p.x+sn*p.z,p.y,-sn*p.x+c*p.z};
+    c=std::cos(rx);sn=std::sin(rx);p={p.x,c*p.y-sn*p.z,sn*p.y+c*p.z};
+    const float scale=std::max(std::abs(obj.scale),0.0001f);
+    return {p.x/scale,p.y/scale,p.z/scale};
+}
+std::vector<int> selectedEditVertices(const EditTopology& topo,EditSelectionMode mode,int selection) {
+    std::vector<int> result;
+    if(mode==EditSelectionMode::Vertex) {
+        if(selection>=0&&selection<int(topo.vertices.size()))result.push_back(selection);
+    } else if(mode==EditSelectionMode::Edge) {
+        if(selection>=0&&selection<int(topo.edges.size())) {
+            const auto& e=topo.edges[size_t(selection)];result={e.a,e.b};
+        }
+    } else if(selection>=0&&selection<int(topo.faces.size())) result=topo.faces[size_t(selection)].vertices;
+    std::sort(result.begin(),result.end());
+    result.erase(std::unique(result.begin(),result.end()),result.end());
+    return result;
+}
 Vec3 cameraPlaneDelta(float dx,float dy) {
     const float yawRad=yaw*PI/180.0f;
     const float pitchRad=pitch*PI/180.0f;
@@ -1996,6 +2022,19 @@ void cursorMove(GLFWwindow* w,double x,double y) {
         sculptStrokeLastX=x;sculptStrokeLastY=y;return;
     }
     if(knifeDrawing){knifeEndX=x;knifeEndY=y;return;}
+    if(editTransformModal&&selected>=0&&selected<int(objects.size())) {
+        auto& obj=objects[size_t(selected)];
+        EditTopology moved=editTransformStartTopology;
+        const Vec3 worldDelta=cameraPlaneDelta(float(x-editTransformStartX),float(y-editTransformStartY));
+        const Vec3 localDelta=worldDeltaToObjectLocal(obj,worldDelta);
+        const auto affected=selectedEditVertices(moved,editSelectionMode,editSelection);
+        for(int index:affected) {
+            auto& p=moved.vertices[size_t(index)];
+            p.x+=localDelta.x;p.y+=localDelta.y;p.z+=localDelta.z;
+        }
+        if(!affected.empty())rebuildMeshFromTopology(obj,moved);
+        updateTitle(w);return;
+    }
     if(transformModal&&selected>=0&&selected<int(objects.size())) {auto& obj=objects[size_t(selected)];const float dx=float(x-transformStartX),dy=float(y-transformStartY);if(activeTool==TransformTool::Move){if(modalTransformAxis==0){const Vec3 delta=cameraPlaneDelta(dx,dy);obj.position={transformStartPosition.x+delta.x,transformStartPosition.y+delta.y,transformStartPosition.z+delta.z};}else{float x0,y0,x1,y1;projectedGizmoAxis(modalTransformAxis,x0,y0,x1,y1);const double vx=x1-x0,vy=y1-y0,len=vx*vx+vy*vy;const float amount=len>1.0?float(((dx*vx+dy*vy)/len)*1.8):0.0f;obj.position=transformStartPosition;if(modalTransformAxis==1)obj.position.x+=amount;else if(modalTransformAxis==2)obj.position.y+=amount;else obj.position.z+=amount;}}else if(activeTool==TransformTool::Rotate){const float angle=(dx-dy)*.7f;obj.rotationX=transformStartRotationX;obj.rotationY=transformStartRotationY;obj.rotationZ=transformStartRotationZ;if(modalTransformAxis==1)obj.rotationX+=angle;else if(modalTransformAxis==2)obj.rotationY+=angle;else if(modalTransformAxis==3)obj.rotationZ+=angle;else obj.rotationY+=angle;}else obj.scale=std::clamp(transformStartScale+(dx-dy)*.005f,.05f,10.0f);updateTitle(w);return;}
     if(transformDragging&&selected>=0&&selected<int(objects.size())) {
         auto& obj=objects[size_t(selected)];float dx=float(x-transformStartX),dy=float(y-transformStartY);
@@ -2028,6 +2067,10 @@ void scroll(GLFWwindow* w,double,double y){
 void key(GLFWwindow* w,int k,int,int action,int mods) {
     if(action!=GLFW_PRESS&&action!=GLFW_REPEAT)return;
     if(k==GLFW_KEY_ESCAPE) {
+        if(editTransformModal&&selected>=0&&selected<int(objects.size())) {
+            rebuildMeshFromTopology(objects[size_t(selected)],editTransformStartTopology);
+            editTransformModal=false;updateTitle(w);return;
+        }
         if(transformModal&&selected>=0&&selected<int(objects.size())) {auto& obj=objects[size_t(selected)];obj.position=transformStartPosition;obj.rotationX=transformStartRotationX;obj.rotationY=transformStartRotationY;obj.rotationZ=transformStartRotationZ;obj.scale=transformStartScale;transformModal=false;modalTransformAxis=0;updateTitle(w);return;}
         if(loopCutModal){loopCutModal=false;loopCutCount=1;}
         else if(bevelModal){bevelModal=false;bevelSegments=1;}
@@ -2038,6 +2081,10 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
     // Keep the knife interaction modal: unrelated shortcuts must not change
     // selection, tools, or scene objects while the user is drawing a cut.
     if(knifeDrawing)return;
+    if(editTransformModal) {
+        if(k==GLFW_KEY_ENTER||k==GLFW_KEY_KP_ENTER){editTransformModal=false;updateTitle(w);}
+        return;
+    }
     if(transformModal) {if(k==GLFW_KEY_X){modalTransformAxis=1;return;}if(k==GLFW_KEY_Y){modalTransformAxis=2;return;}if(k==GLFW_KEY_Z){modalTransformAxis=3;return;}if(k==GLFW_KEY_ENTER||k==GLFW_KEY_KP_ENTER){transformModal=false;modalTransformAxis=0;updateTitle(w);return;}return;}
     if(appMode==AppMode::Sculpt&&!(mods&(GLFW_MOD_CONTROL|GLFW_MOD_ALT|GLFW_MOD_SHIFT))) {
         if(k==GLFW_KEY_LEFT_BRACKET){sculptBrushRadius=std::max(8.0f,sculptBrushRadius-5.0f);return;}
@@ -2141,6 +2188,14 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
         if(k==GLFW_KEY_1){editSelectionMode=EditSelectionMode::Vertex;editSelection=-1;return;}
         if(k==GLFW_KEY_2){editSelectionMode=EditSelectionMode::Edge;editSelection=-1;return;}
         if(k==GLFW_KEY_3){editSelectionMode=EditSelectionMode::Face;editSelection=-1;return;}
+    }
+    if(k==GLFW_KEY_G&&editMode&&selected>=0&&selected<int(objects.size())&&editSelection>=0) {
+        auto& obj=objects[size_t(selected)];
+        editTransformStartTopology=buildEditTopology(obj);
+        if(!selectedEditVertices(editTransformStartTopology,editSelectionMode,editSelection).empty()) {
+            glfwGetCursorPos(w,&editTransformStartX,&editTransformStartY);
+            editTransformModal=true;transformModal=false;dragging=false;transformDragging=false;return;
+        }
     }
     if(k==GLFW_KEY_E && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Face) {
         if(extrudeSelectedFace(objects[size_t(selected)],editSelection))std::cout<<"Extruded selected face.\\n";
