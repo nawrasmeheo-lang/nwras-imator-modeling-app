@@ -1911,7 +1911,7 @@ void selectAt(double x,double y,int width,int height) {
         w=1.0-u-v;
         return u>=-1e-6&&v>=-1e-6&&w>=-1e-6;
     };
-    double nearestDepth=std::numeric_limits<double>::infinity();int hit=-1;
+    double nearestDepth=-std::numeric_limits<double>::infinity();int hit=-1;
     for(size_t oi=0;oi<objects.size();++oi) {
         const auto& obj=objects[oi];const auto& triangles=evaluatedMeshTriangles(obj);
         for(size_t ti=0;ti+2<triangles.size();ti+=3) {
@@ -1924,7 +1924,7 @@ void selectAt(double x,double y,int width,int height) {
                 double u,v,w;
                 if(!insideTriangle(x,y,ax,ay,bx,by,cx,cy,u,v,w))continue;
                 const double depth=u*depthOf(a)+v*depthOf(b)+w*depthOf(c);
-                if(depth<nearestDepth){nearestDepth=depth;hit=int(oi);}
+                if(depth>nearestDepth){nearestDepth=depth;hit=int(oi);}
             }
         }
     }
