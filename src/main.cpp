@@ -1440,6 +1440,31 @@ bool selectEditComponentAt(double x,double y,int width,int height) {
     auto cameraDepth=[](const Vec3& p) {
         return nwras::view::toCameraSpace({yaw,pitch,distance},{p.x,p.y,p.z}).z;
     };
+    auto occludedAt=[&](double px,double py,double componentDepth) {
+        for(const auto& face:topo.faces) {
+            if(face.vertices.size()<3)continue;
+            const Vec3& a=topo.vertices[size_t(face.vertices[0])];
+            for(size_t j=1;j+1<face.vertices.size();++j) {
+                const Vec3& b=topo.vertices[size_t(face.vertices[j])];
+                const Vec3& c=topo.vertices[size_t(face.vertices[j+1])];
+                float ax,ay,bx,by,cx,cy;
+                projectEditPoint(obj,a,ax,ay,width,height);
+                projectEditPoint(obj,b,bx,by,width,height);
+                projectEditPoint(obj,c,cx,cy,width,height);
+                if(ax<0||bx<0||cx<0)continue;
+                const double den=(by-cy)*(ax-cx)+(cx-bx)*(ay-cy);
+                if(std::abs(den)<1e-9)continue;
+                const double u=((by-cy)*(px-cx)+(cx-bx)*(py-cy))/den;
+                const double v=((cy-ay)*(px-cx)+(ax-cx)*(py-cy))/den;
+                const double w=1.0-u-v;
+                if(u<-1e-5||v<-1e-5||w<-1e-5)continue;
+                const Vec3 wa=editPointWorld(obj,a),wb=editPointWorld(obj,b),wc=editPointWorld(obj,c);
+                const double surfaceDepth=u*cameraDepth(wa)+v*cameraDepth(wb)+w*cameraDepth(wc);
+                if(surfaceDepth>componentDepth+0.002)return true;
+            }
+        }
+        return false;
+    };
     double bestPixel=editSelectionMode==EditSelectionMode::Vertex?14.0*14.0:12.0*12.0;
     double bestDepth=-std::numeric_limits<double>::infinity();
     int hit=-1;
@@ -1448,7 +1473,7 @@ bool selectEditComponentAt(double x,double y,int width,int height) {
             float sx,sy;projectEditPoint(obj,topo.vertices[i],sx,sy,width,height);
             const double dx=x-sx,dy=y-sy,d=dx*dx+dy*dy;
             const double depth=cameraDepth(editPointWorld(obj,topo.vertices[i]));
-            if(sx>=0&&(d<bestPixel-1e-5||(std::abs(d-bestPixel)<1e-5&&depth>bestDepth))) {
+            if(sx>=0&&!occludedAt(sx,sy,depth)&&(d<bestPixel-1e-5||(std::abs(d-bestPixel)<1e-5&&depth>bestDepth))) {
                 bestPixel=d;bestDepth=depth;hit=int(i);
             }
         }
@@ -1463,7 +1488,7 @@ bool selectEditComponentAt(double x,double y,int width,int height) {
             const double dx=x-(ax+t*vx),dy=y-(ay+t*vy),d=dx*dx+dy*dy;
             const Vec3 wa=editPointWorld(obj,va),wb=editPointWorld(obj,vb);
             const double depth=cameraDepth({float(wa.x+(wb.x-wa.x)*t),float(wa.y+(wb.y-wa.y)*t),float(wa.z+(wb.z-wa.z)*t)});
-            if(ax>=0&&bx>=0&&(d<bestPixel-1e-5||(std::abs(d-bestPixel)<1e-5&&depth>bestDepth))) {
+            if(ax>=0&&bx>=0&&!occludedAt(ax+t*vx,ay+t*vy,depth)&&(d<bestPixel-1e-5||(std::abs(d-bestPixel)<1e-5&&depth>bestDepth))) {
                 bestPixel=d;bestDepth=depth;hit=int(i);
             }
         }
@@ -1483,7 +1508,11 @@ bool selectEditComponentAt(double x,double y,int width,int height) {
                 const float inv=1.0f/float(face.vertices.size());
                 center.x*=inv;center.y*=inv;center.z*=inv;
                 const double depth=cameraDepth(center);
-                if(depth>bestDepth){bestDepth=depth;hit=int(i);}
+                float centerX,centerY;Vec3 localCenter{0,0,0};
+                for(int index:face.vertices){const auto& p=topo.vertices[size_t(index)];localCenter.x+=p.x;localCenter.y+=p.y;localCenter.z+=p.z;}
+                localCenter.x*=inv;localCenter.y*=inv;localCenter.z*=inv;
+                projectEditPoint(obj,localCenter,centerX,centerY,width,height);
+                if(centerX>=0&&!occludedAt(centerX,centerY,depth)&&depth>bestDepth){bestDepth=depth;hit=int(i);}
             }
         }
     }
