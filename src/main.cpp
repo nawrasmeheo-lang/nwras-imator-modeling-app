@@ -2452,6 +2452,14 @@ int runModifierSelfTests() {
     const auto edgeMoveVertices=selectedEditVertices(cubeTopo,EditSelectionMode::Edge,0);
     check(faceMoveVertices.size()==4&&edgeMoveVertices.size()==2,
           "Edit Mode move resolves unique vertices for selected faces and edges");
+    MeshObject extrudeMesh=makePlane();int extrudeFace=0;
+    check(extrudeSelectedFace(extrudeMesh,extrudeFace,0.8f)&&
+          extrudeMesh.topology.faces.size()==5&&validateTopology(extrudeMesh.topology),
+          "interactive Extrude distance produces valid side walls and cap");
+    MeshObject insetMesh=makePlane();int insetFace=0;
+    check(insetSelectedFace(insetMesh,insetFace,0.4f)&&
+          insetMesh.topology.faces.size()==5&&validateTopology(insetMesh.topology),
+          "interactive Inset amount produces a valid inner face and border");
     MeshObject deleteFaceMesh=makeCube();
     check(deleteSelectedComponent(deleteFaceMesh,EditSelectionMode::Face,0)&&
           deleteFaceMesh.topology.faces.size()==5&&validateTopology(deleteFaceMesh.topology),
@@ -2469,7 +2477,7 @@ int runModifierSelfTests() {
     check(std::isfinite(localMove.x)&&std::isfinite(localMove.y)&&std::isfinite(localMove.z)&&
           std::abs(localMove.x)+std::abs(localMove.y)+std::abs(localMove.z)>0.01f,
           "Edit Mode movement converts camera-plane motion through object rotation and scale");
-    std::cout<<"Viewport and modeling self-tests: "<<(22-failures)<<"/22 passed\\n";
+    std::cout<<"Viewport and modeling self-tests: "<<(24-failures)<<"/24 passed\\n";
     return failures==0?0:1;
 }
 
