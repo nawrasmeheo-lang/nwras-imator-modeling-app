@@ -1355,42 +1355,55 @@ bool pointInProjectedPolygon(double x,double y,const std::vector<std::array<doub
 bool selectEditComponentAt(double x,double y,int width,int height) {
     if(!editMode||selected<0||selected>=int(objects.size()))return false;
     const auto& obj=objects[size_t(selected)];const auto topo=buildEditTopology(obj);
-    double best=editSelectionMode==EditSelectionMode::Vertex?14.0*14.0:12.0*12.0;
+    auto cameraDepth=[](const Vec3& p) {
+        const float yr=yaw*PI/180.0f,pr=pitch*PI/180.0f;
+        const float z1=-std::sin(yr)*p.x+std::cos(yr)*p.z;
+        return std::sin(pr)*p.y+std::cos(pr)*z1-distance;
+    };
+    double bestPixel=editSelectionMode==EditSelectionMode::Vertex?14.0*14.0:12.0*12.0;
+    double bestDepth=-std::numeric_limits<double>::infinity();
     int hit=-1;
     if(editSelectionMode==EditSelectionMode::Vertex) {
         for(size_t i=0;i<topo.vertices.size();++i) {
             float sx,sy;projectEditPoint(obj,topo.vertices[i],sx,sy,width,height);
-            double dx=x-sx,dy=y-sy,d=dx*dx+dy*dy;if(sx>=0&&d<best){best=d;hit=int(i);}
+            const double dx=x-sx,dy=y-sy,d=dx*dx+dy*dy;
+            const double depth=cameraDepth(editPointWorld(obj,topo.vertices[i]));
+            if(sx>=0&&(d<bestPixel-1e-5||(std::abs(d-bestPixel)<1e-5&&depth>bestDepth))) {
+                bestPixel=d;bestDepth=depth;hit=int(i);
+            }
         }
     } else if(editSelectionMode==EditSelectionMode::Edge) {
         for(size_t i=0;i<topo.edges.size();++i) {
-            float ax,ay,bx,by;projectEditPoint(obj,topo.vertices[size_t(topo.edges[i].a)],ax,ay,width,height);
-            projectEditPoint(obj,topo.vertices[size_t(topo.edges[i].b)],bx,by,width,height);
+            const auto& edge=topo.edges[i];
+            const Vec3& va=topo.vertices[size_t(edge.a)];const Vec3& vb=topo.vertices[size_t(edge.b)];
+            float ax,ay,bx,by;projectEditPoint(obj,va,ax,ay,width,height);
+            projectEditPoint(obj,vb,bx,by,width,height);
             const double vx=bx-ax,vy=by-ay,len=vx*vx+vy*vy;
             const double t=len>0?std::clamp(((x-ax)*vx+(y-ay)*vy)/len,0.0,1.0):0.0;
             const double dx=x-(ax+t*vx),dy=y-(ay+t*vy),d=dx*dx+dy*dy;
-            if(ax>=0&&bx>=0&&d<best){best=d;hit=int(i);}
+            const Vec3 wa=editPointWorld(obj,va),wb=editPointWorld(obj,vb);
+            const double depth=cameraDepth({float(wa.x+(wb.x-wa.x)*t),float(wa.y+(wb.y-wa.y)*t),float(wa.z+(wb.z-wa.z)*t)});
+            if(ax>=0&&bx>=0&&(d<bestPixel-1e-5||(std::abs(d-bestPixel)<1e-5&&depth>bestDepth))) {
+                bestPixel=d;bestDepth=depth;hit=int(i);
+            }
         }
     } else {
-        best=std::numeric_limits<double>::max();
         for(size_t i=0;i<topo.faces.size();++i) {
             const auto& face=topo.faces[i];
             std::vector<std::array<double,2>> projected;projected.reserve(face.vertices.size());
-            bool visible=true;
+            Vec3 center{0,0,0};bool visible=true;
             for(int index:face.vertices) {
-                float sx,sy;projectEditPoint(obj,topo.vertices[size_t(index)],sx,sy,viewportWidth,viewportHeight);
+                const Vec3& p=topo.vertices[size_t(index)];
+                float sx,sy;projectEditPoint(obj,p,sx,sy,width,height);
                 if(sx<0){visible=false;break;}
                 projected.push_back({double(sx),double(sy)});
+                const Vec3 world=editPointWorld(obj,p);center.x+=world.x;center.y+=world.y;center.z+=world.z;
             }
-            if(visible && pointInProjectedPolygon(x,y,projected)) {
-                // Prefer the smaller projected polygon when overlapping faces meet at a silhouette.
-                double area=0;
-                for(size_t k=0;k<projected.size();++k) {
-                    const auto& a=projected[k];const auto& b=projected[(k+1)%projected.size()];
-                    area+=a[0]*b[1]-b[0]*a[1];
-                }
-                const double score=std::abs(area);
-                if(score<best){best=score;hit=int(i);}
+            if(visible&&pointInProjectedPolygon(x,y,projected)) {
+                const float inv=1.0f/float(face.vertices.size());
+                center.x*=inv;center.y*=inv;center.z*=inv;
+                const double depth=cameraDepth(center);
+                if(depth>bestDepth){bestDepth=depth;hit=int(i);}
             }
         }
     }
