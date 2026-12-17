@@ -37,6 +37,7 @@ void projectEditPoint(const MeshObject& obj,const Vec3& p,float& x,float& y,int 
 Vec3 editPointWorld(const MeshObject& obj,const Vec3& p);
 const std::vector<Vec3>& evaluatedMeshTriangles(const MeshObject& obj);
 EditTopology bevelTopologyAll(const EditTopology& source,float width,int segments);
+EditTopology buildEditTopologyFromTriangles(const MeshObject& obj);
 std::vector<MeshObject> objects;
 int selected=0;
 float yaw=-35.0f,pitch=28.0f,distance=9.0f;
@@ -204,19 +205,31 @@ void addObject(GLFWwindow* w,MeshObject m) {
 }
 void drawObject(const MeshObject& m,bool active) {
     glPushMatrix();glTranslatef(m.position.x,m.position.y,m.position.z);glRotatef(m.rotationY,0,1,0);glScalef(m.scale,m.scale,m.scale);
+    const auto& renderTriangles=evaluatedMeshTriangles(m);
+    EditTopology wireTopology;
+    if(m.modifiers.empty()) {
+        wireTopology=buildEditTopology(m);
+    } else {
+        MeshObject evaluatedSource;
+        evaluatedSource.triangles=renderTriangles;
+        wireTopology=buildEditTopologyFromTriangles(evaluatedSource);
+    }
     auto drawHalf=[&](float mirror) {
         glPushMatrix();if(mirror<0)glScalef(-1,1,1);
         glColor3f(active?1.0f:.30f,active?.66f:.53f,active?.20f:.82f);
-        const auto& renderTriangles=evaluatedMeshTriangles(m);
+        glEnable(GL_POLYGON_OFFSET_FILL);glPolygonOffset(1.0f,1.0f);
         glBegin(GL_TRIANGLES);for(const Vec3& v:renderTriangles)glVertex3f(v.x,v.y,v.z);glEnd();
+        glDisable(GL_POLYGON_OFFSET_FILL);
         if(active) {
-            glDisable(GL_DEPTH_TEST);glColor3f(1,.78f,.28f);glLineWidth(1.5f);glBegin(GL_LINES);
-            for(size_t i=0;i+2<renderTriangles.size();i+=3) {
-                Vec3 a=renderTriangles[i],b=renderTriangles[i+1],c=renderTriangles[i+2];
+            // Draw authoritative polygon edges only: triangulation diagonals are not mesh edges.
+            glEnable(GL_DEPTH_TEST);glColor3f(1,.78f,.28f);glLineWidth(1.5f);glBegin(GL_LINES);
+            for(const auto& edge:wireTopology.edges) {
+                if(edge.a<0||edge.b<0||edge.a>=int(wireTopology.vertices.size())||edge.b>=int(wireTopology.vertices.size()))continue;
+                const Vec3& a=wireTopology.vertices[size_t(edge.a)];
+                const Vec3& b=wireTopology.vertices[size_t(edge.b)];
                 glVertex3f(a.x,a.y,a.z);glVertex3f(b.x,b.y,b.z);
-                glVertex3f(b.x,b.y,b.z);glVertex3f(c.x,c.y,c.z);
-                glVertex3f(c.x,c.y,c.z);glVertex3f(a.x,a.y,a.z);
-            }glEnd();glEnable(GL_DEPTH_TEST);
+            }
+            glEnd();
         }
         glPopMatrix();
     };
@@ -2084,6 +2097,10 @@ int runModifierSelfTests() {
     const EditTopology cubeTopo=buildEditTopology(cube);
     check(validateTopology(cubeTopo)&&cubeTopo.faces.size()==6&&cubeTopo.edges.size()==12,
           "closed cube source topology");
+    MeshObject triangulatedCube;triangulatedCube.triangles=cube.triangles;
+    const EditTopology recoveredCube=buildEditTopologyFromTriangles(triangulatedCube);
+    check(validateTopology(recoveredCube)&&recoveredCube.faces.size()==6&&recoveredCube.edges.size()==12,
+          "render wireframe reconstruction removes face triangulation diagonals");
 
     const EditTopology subdivided=subdivideTopologyOnce(cubeTopo);
     check(validateTopology(subdivided)&&subdivided.faces.size()==24,
@@ -2182,7 +2199,7 @@ int runModifierSelfTests() {
     check(smoothChanged&&smoothMoved&&validateTopology(smoothMesh.topology),
           "Smooth brush relaxes control-mesh vertices toward adjacent-vertex averages");
 
-    std::cout<<"Sculpt and modifier self-tests: "<<(12-failures)<<"/12 passed\\n";
+    std::cout<<"Modeling geometry self-tests: "<<(13-failures)<<"/13 passed\\n";
     return failures==0?0:1;
 }
 
