@@ -2525,6 +2525,41 @@ int runModifierSelfTests() {
     MeshObject mergeMesh=makeCube();int mergeVertex=0;
     check(mergeSelectedVertex(mergeMesh,mergeVertex)&&validateTopology(mergeMesh.topology),
           "Edit Mode vertex Merge produces valid topology");
+    MeshObject bridgeMesh=makePlane();
+    EditTopology bridgeTopo=buildEditTopology(bridgeMesh);
+    const int bridgeOffset=int(bridgeTopo.vertices.size());
+    const size_t bridgeBaseFaces=bridgeTopo.faces.size();
+    for(const auto& p:buildEditTopology(bridgeMesh).vertices)bridgeTopo.vertices.push_back({p.x,p.y+2.0f,p.z});
+    for(size_t fi=0;fi<bridgeBaseFaces;++fi){EditFace copy=bridgeTopo.faces[fi];for(int& v:copy.vertices)v+=bridgeOffset;bridgeTopo.faces.push_back(copy);}
+    rebuildMeshFromTopology(bridgeMesh,bridgeTopo);int bridgeSelection=-1;
+    check(bridgeBoundaryLoops(bridgeMesh,bridgeSelection)&&bridgeMesh.topology.faces.size()==6&&
+          validateTopology(bridgeMesh.topology),
+          "Bridge joins two separate boundary loops with valid faces");
+    MeshObject fillMesh=makeCube();int removeFace=0;
+    deleteSelectedComponent(fillMesh,EditSelectionMode::Face,removeFace);
+    int boundaryEdge=-1;
+    for(size_t ei=0;ei<fillMesh.topology.edges.size();++ei)
+        if(edgeFaces(fillMesh.topology,fillMesh.topology.edges[ei].a,fillMesh.topology.edges[ei].b).size()==1){boundaryEdge=int(ei);break;}
+    check(boundaryEdge>=0&&fillBoundaryFromSelectedEdge(fillMesh,boundaryEdge)&&
+          fillMesh.topology.faces.size()==6&&validateTopology(fillMesh.topology),
+          "Fill closes a single boundary loop left by face deletion");
+    MeshObject knifeMesh=makePlane();int knifeFace=0;
+    const auto knifeTopo=buildEditTopology(knifeMesh);
+    const auto& knifePolygon=knifeTopo.faces[0].vertices;
+    const auto& knifeA=knifeTopo.vertices[size_t(knifePolygon[0])];
+    const auto& knifeB=knifeTopo.vertices[size_t(knifePolygon[1])];
+    const auto& knifeC=knifeTopo.vertices[size_t(knifePolygon[2])];
+    const auto& knifeD=knifeTopo.vertices[size_t(knifePolygon[3])];
+    float knifeAx,knifeAy,knifeBx,knifeBy,knifeCx,knifeCy,knifeDx,knifeDy;
+    projectEditPoint(knifeMesh,knifeA,knifeAx,knifeAy,viewportWidth,viewportHeight);
+    projectEditPoint(knifeMesh,knifeB,knifeBx,knifeBy,viewportWidth,viewportHeight);
+    projectEditPoint(knifeMesh,knifeC,knifeCx,knifeCy,viewportWidth,viewportHeight);
+    projectEditPoint(knifeMesh,knifeD,knifeDx,knifeDy,viewportWidth,viewportHeight);
+    check(knifeCutFaceBetweenScreenPoints(knifeMesh,knifeFace,
+          (knifeAx+knifeBx)*0.5,(knifeAy+knifeBy)*0.5,
+          (knifeCx+knifeDx)*0.5,(knifeCy+knifeDy)*0.5)&&
+          knifeMesh.topology.faces.size()==2&&validateTopology(knifeMesh.topology),
+          "Knife splits a selected face between two distinct boundary edges");
     const auto projected=nwras::view::project({0,0,9},{0,0,0},800,600,0,0);
     check(projected.visible&&std::abs(projected.x-400.0f)<0.01f&&projected.y>300.0f,
           "viewport camera projects its target to viewport center");
@@ -2567,7 +2602,7 @@ int runModifierSelfTests() {
     check(std::isfinite(localMove.x)&&std::isfinite(localMove.y)&&std::isfinite(localMove.z)&&
           std::abs(localMove.x)+std::abs(localMove.y)+std::abs(localMove.z)>0.01f,
           "Edit Mode movement converts camera-plane motion through object rotation and scale");
-    std::cout<<"Viewport and modeling self-tests: "<<(27-failures)<<"/27 passed\\n";
+    std::cout<<"Viewport and modeling self-tests: "<<(30-failures)<<"/30 passed\\n";
     return failures==0?0:1;
 }
 
