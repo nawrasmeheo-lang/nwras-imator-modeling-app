@@ -1459,7 +1459,11 @@ bool selectEditComponentAt(double x,double y,int width,int height) {
                 const double w=1.0-u-v;
                 if(u<-1e-5||v<-1e-5||w<-1e-5)continue;
                 const Vec3 wa=editPointWorld(obj,a),wb=editPointWorld(obj,b),wc=editPointWorld(obj,c);
-                const double surfaceDepth=u*cameraDepth(wa)+v*cameraDepth(wb)+w*cameraDepth(wc);
+                const double da=cameraDepth(wa),db=cameraDepth(wb),dc=cameraDepth(wc);
+                if(da>=-0.0001||db>=-0.0001||dc>=-0.0001)continue;
+                const double inverseDepth=u/(-da)+v/(-db)+w/(-dc);
+                if(inverseDepth<=0.0)continue;
+                const double surfaceDepth=-1.0/inverseDepth;
                 if(surfaceDepth>componentDepth+0.002)return true;
             }
         }
