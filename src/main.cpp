@@ -503,6 +503,7 @@ bool validateTopology(const EditTopology& topo) {
     return true;
 }
 
+void rebuildMeshFromTopology(MeshObject& obj,const EditTopology& topo);
 bool deleteSelectedComponent(MeshObject& obj,EditSelectionMode mode,int selection) {
     EditTopology source=buildEditTopology(obj);
     if(selection<0)return false;
