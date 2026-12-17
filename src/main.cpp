@@ -70,6 +70,7 @@ int editSelection=-1;
 bool editTransformModal=false;
 EditTopology editTransformStartTopology;
 double editTransformStartX=0.0,editTransformStartY=0.0;
+int editTransformAxis=0;
 const char* appModeLabel(AppMode mode) {
     switch(mode) {
     case AppMode::Object:return "OBJECT MODE";
@@ -2026,7 +2027,10 @@ void cursorMove(GLFWwindow* w,double x,double y) {
         auto& obj=objects[size_t(selected)];
         EditTopology moved=editTransformStartTopology;
         const Vec3 worldDelta=cameraPlaneDelta(float(x-editTransformStartX),float(y-editTransformStartY));
-        const Vec3 localDelta=worldDeltaToObjectLocal(obj,worldDelta);
+        Vec3 localDelta=worldDeltaToObjectLocal(obj,worldDelta);
+        if(editTransformAxis==1){localDelta.y=0;localDelta.z=0;}
+        else if(editTransformAxis==2){localDelta.x=0;localDelta.z=0;}
+        else if(editTransformAxis==3){localDelta.x=0;localDelta.y=0;}
         const auto affected=selectedEditVertices(moved,editSelectionMode,editSelection);
         for(int index:affected) {
             auto& p=moved.vertices[size_t(index)];
@@ -2069,7 +2073,7 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
     if(k==GLFW_KEY_ESCAPE) {
         if(editTransformModal&&selected>=0&&selected<int(objects.size())) {
             rebuildMeshFromTopology(objects[size_t(selected)],editTransformStartTopology);
-            editTransformModal=false;updateTitle(w);return;
+            editTransformModal=false;editTransformAxis=0;updateTitle(w);return;
         }
         if(transformModal&&selected>=0&&selected<int(objects.size())) {auto& obj=objects[size_t(selected)];obj.position=transformStartPosition;obj.rotationX=transformStartRotationX;obj.rotationY=transformStartRotationY;obj.rotationZ=transformStartRotationZ;obj.scale=transformStartScale;transformModal=false;modalTransformAxis=0;updateTitle(w);return;}
         if(loopCutModal){loopCutModal=false;loopCutCount=1;}
@@ -2082,7 +2086,10 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
     // selection, tools, or scene objects while the user is drawing a cut.
     if(knifeDrawing)return;
     if(editTransformModal) {
-        if(k==GLFW_KEY_ENTER||k==GLFW_KEY_KP_ENTER){editTransformModal=false;updateTitle(w);}
+        if(k==GLFW_KEY_X){editTransformAxis=1;return;}
+        if(k==GLFW_KEY_Y){editTransformAxis=2;return;}
+        if(k==GLFW_KEY_Z){editTransformAxis=3;return;}
+        if(k==GLFW_KEY_ENTER||k==GLFW_KEY_KP_ENTER){editTransformModal=false;editTransformAxis=0;updateTitle(w);}
         return;
     }
     if(transformModal) {if(k==GLFW_KEY_X){modalTransformAxis=1;return;}if(k==GLFW_KEY_Y){modalTransformAxis=2;return;}if(k==GLFW_KEY_Z){modalTransformAxis=3;return;}if(k==GLFW_KEY_ENTER||k==GLFW_KEY_KP_ENTER){transformModal=false;modalTransformAxis=0;updateTitle(w);return;}return;}
@@ -2194,7 +2201,7 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
         editTransformStartTopology=buildEditTopology(obj);
         if(!selectedEditVertices(editTransformStartTopology,editSelectionMode,editSelection).empty()) {
             glfwGetCursorPos(w,&editTransformStartX,&editTransformStartY);
-            editTransformModal=true;transformModal=false;dragging=false;transformDragging=false;return;
+            editTransformModal=true;editTransformAxis=0;transformModal=false;dragging=false;transformDragging=false;return;
         }
     }
     if(k==GLFW_KEY_E && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Face) {
