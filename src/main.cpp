@@ -2296,10 +2296,27 @@ int runModifierSelfTests() {
 int main(int argc,char** argv) {
     if(argc>1&&std::string(argv[1])=="--self-test")return runModifierSelfTests();
     if(!glfwInit()){std::cerr<<"Could not initialize GLFW. Check your graphics drivers.\n";return 1;}
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR,2);glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR,1);glfwWindowHint(GLFW_DEPTH_BITS,24);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR,3);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR,3);
+    glfwWindowHint(GLFW_OPENGL_PROFILE,GLFW_OPENGL_COMPAT_PROFILE);
+    glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT,GLFW_FALSE);
+    glfwWindowHint(GLFW_DEPTH_BITS,24);
     GLFWwindow* window=glfwCreateWindow(1400,850,"Nwras Imator Modeling App",nullptr,nullptr);
-    if(!window){std::cerr<<"Could not create an OpenGL window. OpenGL 2.1 or newer is required.\n";glfwTerminate();return 1;}
-    glfwMakeContextCurrent(window);glfwSwapInterval(1);
+    if(!window){
+        std::cerr<<"Could not create an OpenGL 3.3 compatibility context. Check that the graphics driver supports OpenGL 3.3.\\n";
+        glfwTerminate();return 1;
+    }
+    glfwMakeContextCurrent(window);
+    const int glMajor=glfwGetWindowAttrib(window,GLFW_CONTEXT_VERSION_MAJOR);
+    const int glMinor=glfwGetWindowAttrib(window,GLFW_CONTEXT_VERSION_MINOR);
+    const GLubyte* glVersion=glGetString(GL_VERSION);
+    std::cout<<"OpenGL context: "<<(glVersion?reinterpret_cast<const char*>(glVersion):"unknown")
+             <<" (requested 3.3 compatibility; created "<<glMajor<<"."<<glMinor<<")\\n";
+    if(glMajor<3||(glMajor==3&&glMinor<3)){
+        std::cerr<<"OpenGL 3.3 or newer is required.\\n";
+        glfwDestroyWindow(window);glfwTerminate();return 1;
+    }
+    glfwSwapInterval(1);
     glfwSetFramebufferSizeCallback(window,framebufferSize);glfwSetMouseButtonCallback(window,mouseButton);
     glfwSetCursorPosCallback(window,cursorMove);glfwSetScrollCallback(window,scroll);glfwSetKeyCallback(window,key);
     glEnable(GL_DEPTH_TEST);glDisable(GL_CULL_FACE);addObject(window,makeCube());
