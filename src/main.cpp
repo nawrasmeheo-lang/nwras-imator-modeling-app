@@ -2088,7 +2088,7 @@ void mouseButton(GLFWwindow* w,int button,int action,int) {
         glfwGetCursorPos(w,&lastX,&lastY);pressX=lastX;pressY=lastY;
         if(knifeDrawing){knifeStartX=knifeEndX=lastX;knifeStartY=knifeEndY=lastY;dragging=false;transformDragging=false;return;}
         int width,height;glfwGetFramebufferSize(w,&width,&height);
-        int hit=gizmoHit(lastX,lastY,viewportWidth,viewportHeight);
+        int hit=editMode?0:gizmoHit(lastX,lastY,viewportWidth,viewportHeight);
         if(hit&&selected>=0&&selected<int(objects.size())) {
             transformDragging=true;transformAxis=hit;transformStartX=lastX;transformStartY=lastY;
             auto& obj=objects[size_t(selected)];transformStartPosition=obj.position;
