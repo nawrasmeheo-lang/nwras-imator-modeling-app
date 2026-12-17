@@ -1075,14 +1075,20 @@ bool bevelSelectedEdge(MeshObject& obj,int& selection,int segments=1,float width
     }
     for(size_t fi=0;fi<topo.faces.size();++fi) {
         int side=-1;for(int k=0;k<2;++k)if(adjacent[size_t(k)]==fi)side=k;
-        const auto& v=topo.faces[fi].vertices;std::vector<int> rebuilt;
-        for(size_t i=0;i<v.size();++i) {
-            int a=v[i],b=v[(i+1)%v.size()];rebuilt.push_back(a);
-            if((a==edge.a&&b==edge.b)||(a==edge.b&&b==edge.a)) {
-                if(side<0)return false;
-                if(a==edge.a){rebuilt.push_back(cuts[size_t(side)][0]);rebuilt.push_back(cuts[size_t(side)][1]);}
-                else {rebuilt.push_back(cuts[size_t(side)][1]);rebuilt.push_back(cuts[size_t(side)][0]);}
-            } else {
+        const auto& v=topo.faces[fi].vertices;
+        std::vector<int> rebuilt;
+        if(side>=0) {
+            size_t edgeIndex=0;
+            while(edgeIndex<v.size()&&!((v[edgeIndex]==edge.a&&v[(edgeIndex+1)%v.size()]==edge.b)||
+                                         (v[edgeIndex]==edge.b&&v[(edgeIndex+1)%v.size()]==edge.a)))++edgeIndex;
+            if(edgeIndex==v.size()||v.size()<3)return false;
+            const bool forward=v[edgeIndex]==edge.a;
+            rebuilt.push_back(forward?cuts[size_t(side)][0]:cuts[size_t(side)][1]);
+            rebuilt.push_back(forward?cuts[size_t(side)][1]:cuts[size_t(side)][0]);
+            for(size_t step=2;step<v.size();++step)rebuilt.push_back(v[(edgeIndex+step)%v.size()]);
+        } else {
+            for(size_t i=0;i<v.size();++i) {
+                const int a=v[i],b=v[(i+1)%v.size()];rebuilt.push_back(a);
                 for(const auto& cut:edgeCuts)if(cut.first==key(a,b)){rebuilt.push_back(cut.second);break;}
             }
         }
