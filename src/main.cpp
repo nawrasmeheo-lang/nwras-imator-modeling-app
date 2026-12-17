@@ -1509,7 +1509,9 @@ bool selectEditComponentAt(double x,double y,int width,int height) {
             const double t=len>0?std::clamp(((x-ax)*vx+(y-ay)*vy)/len,0.0,1.0):0.0;
             const double dx=x-(ax+t*vx),dy=y-(ay+t*vy),d=dx*dx+dy*dy;
             const Vec3 wa=editPointWorld(obj,va),wb=editPointWorld(obj,vb);
-            const double depth=cameraDepth({float(wa.x+(wb.x-wa.x)*t),float(wa.y+(wb.y-wa.y)*t),float(wa.z+(wb.z-wa.z)*t)});
+            const double depthA=cameraDepth(wa),depthB=cameraDepth(wb);
+            const double inverseEdgeDepth=(depthA<-0.0001&&depthB<-0.0001)?(1.0-t)/(-depthA)+t/(-depthB):0.0;
+            const double depth=inverseEdgeDepth>0.0?-1.0/inverseEdgeDepth:std::min(depthA,depthB);
             if(ax>=0&&bx>=0&&!occludedAt(ax+t*vx,ay+t*vy,depth)&&(d<bestPixel-1e-5||(std::abs(d-bestPixel)<1e-5&&depth>bestDepth))) {
                 bestPixel=d;bestDepth=depth;hit=int(i);
             }
