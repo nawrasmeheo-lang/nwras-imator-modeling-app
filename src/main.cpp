@@ -1898,14 +1898,37 @@ void selectAt(double x,double y,int width,int height) {
         }
         return;
     }
-    double best=48.0*48.0;int hit=-1;
-    for(size_t i=0;i<objects.size();++i) {
-        float sx,sy;projectObject(objects[i].position,sx,sy,viewportWidth,viewportHeight);
-        if(sx<0)continue;
-        double dx=x-sx,dy=y-sy,d2=dx*dx+dy*dy;
-        if(d2<best){best=d2;hit=int(i);}
+    auto depthOf=[](const Vec3& p) {
+        const float yr=yaw*PI/180.0f,pr=pitch*PI/180.0f;
+        const float z1=-std::sin(yr)*p.x+std::cos(yr)*p.z;
+        return std::sin(pr)*p.y+std::cos(pr)*z1-distance;
+    };
+    auto insideTriangle=[](double px,double py,double ax,double ay,double bx,double by,double cx,double cy,double& u,double& v,double& w) {
+        const double den=(by-cy)*(ax-cx)+(cx-bx)*(ay-cy);
+        if(std::abs(den)<1e-9)return false;
+        u=((by-cy)*(px-cx)+(cx-bx)*(py-cy))/den;
+        v=((cy-ay)*(px-cx)+(ax-cx)*(py-cy))/den;
+        w=1.0-u-v;
+        return u>=-1e-6&&v>=-1e-6&&w>=-1e-6;
+    };
+    double nearestDepth=std::numeric_limits<double>::infinity();int hit=-1;
+    for(size_t oi=0;oi<objects.size();++oi) {
+        const auto& obj=objects[oi];const auto& triangles=evaluatedMeshTriangles(obj);
+        for(size_t ti=0;ti+2<triangles.size();ti+=3) {
+            for(int mirrorPass=0;mirrorPass<(obj.mirrorX?2:1);++mirrorPass) {
+                auto world=[&](Vec3 p) {if(mirrorPass)p.x=-p.x;return editPointWorld(obj,p);};
+                const Vec3 a=world(triangles[ti]),b=world(triangles[ti+1]),c=world(triangles[ti+2]);
+                float ax,ay,bx,by,cx,cy;projectObject(a,ax,ay,viewportWidth,viewportHeight);
+                projectObject(b,bx,by,viewportWidth,viewportHeight);projectObject(c,cx,cy,viewportWidth,viewportHeight);
+                if(ax<-100||bx<-100||cx<-100)continue;
+                double u,v,w;
+                if(!insideTriangle(x,y,ax,ay,bx,by,cx,cy,u,v,w))continue;
+                const double depth=u*depthOf(a)+v*depthOf(b)+w*depthOf(c);
+                if(depth<nearestDepth){nearestDepth=depth;hit=int(oi);}
+            }
+        }
     }
-    if(hit>=0)selected=hit;
+    selected=hit;
 }
 void framebufferSize(GLFWwindow*,int w,int h){glViewport(0,0,w,std::max(h,1));}
 void mouseButton(GLFWwindow* w,int button,int action,int) {
