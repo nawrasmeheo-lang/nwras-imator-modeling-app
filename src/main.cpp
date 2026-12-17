@@ -38,6 +38,7 @@ Vec3 editPointWorld(const MeshObject& obj,const Vec3& p);
 const std::vector<Vec3>& evaluatedMeshTriangles(const MeshObject& obj);
 EditTopology bevelTopologyAll(const EditTopology& source,float width,int segments);
 EditTopology buildEditTopologyFromTriangles(const MeshObject& obj);
+EditTopology buildEditTopology(const MeshObject& obj);
 std::vector<MeshObject> objects;
 int selected=0;
 float yaw=-35.0f,pitch=28.0f,distance=9.0f;
