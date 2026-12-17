@@ -4,7 +4,7 @@ A lightweight native 3D modeling application designed for modest hardware.
 
 ## Current features
 
-- Native C++17 application using GLFW and OpenGL 2.1 compatibility rendering.
+- Native C++17 application using GLFW and an OpenGL 3.3 compatibility-profile context. The current viewport still uses legacy fixed-function drawing while the renderer is migrated incrementally to shaders and buffer objects.
 - 3D viewport with grid, XYZ axes, orbit camera, zoom, and reset view.
 - Primitive creation: Cube, UV Sphere, Cylinder, and Plane.
 - Outliner panel and object selection.
