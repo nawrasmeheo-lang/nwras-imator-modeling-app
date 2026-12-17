@@ -116,6 +116,12 @@ The left tool shelf changes its icon set according to the active mode; Vertex / 
 
 This is the workspace foundation for the remaining modes. Grab and Inflate now perform basic control-mesh sculpt deformation; Draw, Smooth, weight assignment, texture painting, and vertex-color painting are not yet implemented. Object Mode and Edit Mode retain their existing modeling behavior.
 
+## Solid and Studio viewport shading (Stage 2 foundation)
+
+The GLSL 3.30 mesh-surface pass now builds a per-triangle normal stream and supports three shader shading modes: unlit Solid (mode 0), directional Studio lighting (mode 1, currently the viewport default), and a procedural normal-based MatCap-style response (mode 2). Studio mode combines a key light, fill light, restrained specular response, and rim lift. Back-facing fragments invert their normal for two-sided surface readability; this does not enable global face culling, so open and double-sided modeling surfaces remain visible.
+
+The renderer uploads interleaved position/normal data to its VAO/VBO and releases its GPU buffer, vertex array, and shader program during shutdown. The current lighting is a lightweight fixed studio rig, not a scene-light system; image-based MatCap assets, user-adjustable studio environments, material preview, and full backface-culling controls remain future work. This pass is still under CI validation and has not been visually tested on the target Intel HD 4000 machine.
+
 ## Viewport object picking
 
 Edit Mode component picking now uses camera-depth ordering when projected vertices, edges, or faces overlap, so a front-facing component wins instead of an arbitrary rear-side candidate. Vertex and edge selection still use screen-space hit tolerances; this remains a CPU picker and has not yet been visually validated on the target machine.
