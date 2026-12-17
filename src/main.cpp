@@ -2511,6 +2511,17 @@ int runModifierSelfTests() {
     check(smoothChanged&&smoothMoved&&validateTopology(smoothMesh.topology),
           "Smooth brush relaxes control-mesh vertices toward adjacent-vertex averages");
 
+    MeshObject loopCutMesh=makeCube();int loopCutEdge=0;
+    check(loopCutSelectedEdge(loopCutMesh,loopCutEdge,1)&&
+          validateTopology(loopCutMesh.topology)&&loopCutMesh.topology.faces.size()>6,
+          "Edit Mode Loop Cut inserts a valid ring through quad faces");
+    MeshObject edgeBevelMesh=makeCube();int edgeBevel=0;
+    check(bevelSelectedEdge(edgeBevelMesh,edgeBevel,2,0.12f)&&
+          validateTopology(edgeBevelMesh.topology),
+          "Edit Mode edge Bevel creates valid topology on a manifold edge");
+    MeshObject mergeMesh=makeCube();int mergeVertex=0;
+    check(mergeSelectedVertex(mergeMesh,mergeVertex)&&validateTopology(mergeMesh.topology),
+          "Edit Mode vertex Merge produces valid topology");
     const auto projected=nwras::view::project({0,0,9},{0,0,0},800,600,0,0);
     check(projected.visible&&std::abs(projected.x-400.0f)<0.01f&&projected.y>300.0f,
           "viewport camera projects its target to viewport center");
@@ -2553,7 +2564,7 @@ int runModifierSelfTests() {
     check(std::isfinite(localMove.x)&&std::isfinite(localMove.y)&&std::isfinite(localMove.z)&&
           std::abs(localMove.x)+std::abs(localMove.y)+std::abs(localMove.z)>0.01f,
           "Edit Mode movement converts camera-plane motion through object rotation and scale");
-    std::cout<<"Viewport and modeling self-tests: "<<(24-failures)<<"/24 passed\\n";
+    std::cout<<"Viewport and modeling self-tests: "<<(27-failures)<<"/27 passed\\n";
     return failures==0?0:1;
 }
 
