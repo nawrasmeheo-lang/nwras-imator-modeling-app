@@ -31,7 +31,7 @@ struct MeshObject {
     std::vector<MeshModifier> modifiers;
     mutable std::vector<Vec3> evaluatedTriangles;
     mutable bool evaluationDirty=true;
-    Vec3 position{0,1,0}; float rotationY=0.0f; float scale=1.0f; bool mirrorX=false;
+    Vec3 position{0,1,0}; float rotationX=0.0f,rotationY=0.0f,rotationZ=0.0f; float scale=1.0f; bool mirrorX=false;
 };
 void projectEditPoint(const MeshObject& obj,const Vec3& p,float& x,float& y,int w,int h);
 Vec3 editPointWorld(const MeshObject& obj,const Vec3& p);
@@ -47,6 +47,9 @@ bool dragging=false;
 enum class TransformTool { Move, Rotate, Scale };
 TransformTool activeTool=TransformTool::Move;
 bool transformDragging=false;
+bool transformModal=false;
+int modalTransformAxis=0;
+float transformStartRotationX=0,transformStartRotationY=0,transformStartRotationZ=0;
 enum class AppMode { Object, Edit, Sculpt, WeightPaint, TexturePaint, VertexPaint };
 enum class SculptBrush { Draw, Smooth, Grab, Inflate };
 SculptBrush activeSculptBrush=SculptBrush::Draw;
@@ -73,7 +76,7 @@ const char* appModeLabel(AppMode mode) {
 }
 void setAppMode(AppMode mode) {
     appMode=mode;editMode=(mode==AppMode::Edit);modeDropdownOpen=false;
-    editSelection=-1;transformDragging=false;sculptStrokeActive=false;
+    editSelection=-1;transformDragging=false;transformModal=false;sculptStrokeActive=false;
 }
 int modifierSelection=-1;
 bool modifierPropertiesExpanded=false;
@@ -205,7 +208,7 @@ void addObject(GLFWwindow* w,MeshObject m) {
     objects.push_back(std::move(m));selected=int(objects.size())-1;updateTitle(w);printObjects();
 }
 void drawObject(const MeshObject& m,bool active) {
-    glPushMatrix();glTranslatef(m.position.x,m.position.y,m.position.z);glRotatef(m.rotationY,0,1,0);glScalef(m.scale,m.scale,m.scale);
+    glPushMatrix();glTranslatef(m.position.x,m.position.y,m.position.z);glRotatef(m.rotationZ,0,0,1);glRotatef(m.rotationY,0,1,0);glRotatef(m.rotationX,1,0,0);glScalef(m.scale,m.scale,m.scale);
     const auto& renderTriangles=evaluatedMeshTriangles(m);
     EditTopology wireTopology;
     if(m.modifiers.empty()) {
@@ -1206,11 +1209,11 @@ bool bridgeBoundaryLoops(MeshObject& obj,int& selection) {
 }
 
 Vec3 editPointWorld(const MeshObject& obj,const Vec3& p) {
-    const float a=obj.rotationY*PI/180.0f;
-    const float x=p.x*obj.scale,z=p.z*obj.scale;
-    return {obj.position.x+std::cos(a)*x+std::sin(a)*z,
-            obj.position.y+p.y*obj.scale,
-            obj.position.z-std::sin(a)*x+std::cos(a)*z};
+    const float rx=obj.rotationX*PI/180.0f,ry=obj.rotationY*PI/180.0f,rz=obj.rotationZ*PI/180.0f;
+    Vec3 v{p.x*obj.scale,p.y*obj.scale,p.z*obj.scale};
+    const float cx=std::cos(rx),sx=std::sin(rx),cy=std::cos(ry),sy=std::sin(ry),cz=std::cos(rz),sz=std::sin(rz);
+    v={v.x,cx*v.y-sx*v.z,sx*v.y+cx*v.z};v={cy*v.x+sy*v.z,v.y,-sy*v.x+cy*v.z};v={cz*v.x-sz*v.y,sz*v.x+cz*v.y,v.z};
+    return {obj.position.x+v.x,obj.position.y+v.y,obj.position.z+v.z};
 }
 void projectEditPoint(const MeshObject& obj,const Vec3& p,float& x,float& y,int w,int h) {
     projectObject(editPointWorld(obj,p),x,y,w,h);
@@ -1300,7 +1303,7 @@ void drawEditComponents(int width,int height) {
     glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
     glTranslatef(0,-.25f,-distance);glRotatef(pitch,1,0,0);glRotatef(yaw,0,1,0);
     glTranslatef(obj.position.x,obj.position.y,obj.position.z);
-    glRotatef(obj.rotationY,0,1,0);glScalef(obj.scale,obj.scale,obj.scale);
+    glRotatef(obj.rotationZ,0,0,1);glRotatef(obj.rotationY,0,1,0);glRotatef(obj.rotationX,1,0,0);glScalef(obj.scale,obj.scale,obj.scale);
     glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LEQUAL);
     if(editSelectionMode==EditSelectionMode::Vertex) {
         glPointSize(8);glBegin(GL_POINTS);
@@ -1948,6 +1951,7 @@ void cursorMove(GLFWwindow* w,double x,double y) {
         sculptStrokeLastX=x;sculptStrokeLastY=y;return;
     }
     if(knifeDrawing){knifeEndX=x;knifeEndY=y;return;}
+    if(transformModal&&selected>=0&&selected<int(objects.size())) {auto& obj=objects[size_t(selected)];const float dx=float(x-transformStartX),dy=float(y-transformStartY);if(activeTool==TransformTool::Move){if(modalTransformAxis==0){obj.position=transformStartPosition;obj.position.x+=dx*.012f;obj.position.y-=dy*.012f;}else{float x0,y0,x1,y1;projectedGizmoAxis(modalTransformAxis,x0,y0,x1,y1);const double vx=x1-x0,vy=y1-y0,len=vx*vx+vy*vy;const float amount=len>1.0?float(((dx*vx+dy*vy)/len)*1.8):0.0f;obj.position=transformStartPosition;if(modalTransformAxis==1)obj.position.x+=amount;else if(modalTransformAxis==2)obj.position.y+=amount;else obj.position.z+=amount;}}else if(activeTool==TransformTool::Rotate){const float angle=(dx-dy)*.7f;obj.rotationX=transformStartRotationX;obj.rotationY=transformStartRotationY;obj.rotationZ=transformStartRotationZ;if(modalTransformAxis==1)obj.rotationX+=angle;else if(modalTransformAxis==2)obj.rotationY+=angle;else if(modalTransformAxis==3)obj.rotationZ+=angle;else obj.rotationY+=angle;}else obj.scale=std::clamp(transformStartScale+(dx-dy)*.005f,.05f,10.0f);updateTitle(w);return;}
     if(transformDragging&&selected>=0&&selected<int(objects.size())) {
         auto& obj=objects[size_t(selected)];float dx=float(x-transformStartX),dy=float(y-transformStartY);
         if(activeTool==TransformTool::Move) {
@@ -1979,6 +1983,7 @@ void scroll(GLFWwindow* w,double,double y){
 void key(GLFWwindow* w,int k,int,int action,int mods) {
     if(action!=GLFW_PRESS&&action!=GLFW_REPEAT)return;
     if(k==GLFW_KEY_ESCAPE) {
+        if(transformModal&&selected>=0&&selected<int(objects.size())) {auto& obj=objects[size_t(selected)];obj.position=transformStartPosition;obj.rotationX=transformStartRotationX;obj.rotationY=transformStartRotationY;obj.rotationZ=transformStartRotationZ;obj.scale=transformStartScale;transformModal=false;modalTransformAxis=0;updateTitle(w);return;}
         if(loopCutModal){loopCutModal=false;loopCutCount=1;}
         else if(bevelModal){bevelModal=false;bevelSegments=1;}
         else if(knifeDrawing){knifeDrawing=false;knifeStartX=knifeStartY=knifeEndX=knifeEndY=0;dragging=false;transformDragging=false;}
@@ -1988,6 +1993,7 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
     // Keep the knife interaction modal: unrelated shortcuts must not change
     // selection, tools, or scene objects while the user is drawing a cut.
     if(knifeDrawing)return;
+    if(transformModal) {if(k==GLFW_KEY_X){modalTransformAxis=1;return;}if(k==GLFW_KEY_Y){modalTransformAxis=2;return;}if(k==GLFW_KEY_Z){modalTransformAxis=3;return;}if(k==GLFW_KEY_ENTER||k==GLFW_KEY_KP_ENTER){transformModal=false;modalTransformAxis=0;updateTitle(w);return;}return;}
     if(appMode==AppMode::Sculpt&&!(mods&(GLFW_MOD_CONTROL|GLFW_MOD_ALT|GLFW_MOD_SHIFT))) {
         if(k==GLFW_KEY_LEFT_BRACKET){sculptBrushRadius=std::max(8.0f,sculptBrushRadius-5.0f);return;}
         if(k==GLFW_KEY_RIGHT_BRACKET){sculptBrushRadius=std::min(240.0f,sculptBrushRadius+5.0f);return;}
@@ -2115,9 +2121,7 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
     if(k==GLFW_KEY_H && editMode && selected>=0 && selected<int(objects.size())) {
         if(bridgeBoundaryLoops(objects[size_t(selected)],editSelection))std::cout<<"Bridged two boundary loops.\\n";
     }
-    if(k==GLFW_KEY_G && appMode==AppMode::Object && !(mods&(GLFW_MOD_CONTROL|GLFW_MOD_ALT|GLFW_MOD_SHIFT)))activeTool=TransformTool::Move;
-    if(k==GLFW_KEY_R && appMode==AppMode::Object && !(mods&(GLFW_MOD_CONTROL|GLFW_MOD_ALT|GLFW_MOD_SHIFT)))activeTool=TransformTool::Rotate;
-    if(k==GLFW_KEY_S && appMode==AppMode::Object && !(mods&(GLFW_MOD_CONTROL|GLFW_MOD_ALT|GLFW_MOD_SHIFT)))activeTool=TransformTool::Scale;
+    if(appMode==AppMode::Object&&selected>=0&&selected<int(objects.size())&&!(mods&(GLFW_MOD_CONTROL|GLFW_MOD_ALT|GLFW_MOD_SHIFT))&&(k==GLFW_KEY_G||k==GLFW_KEY_R||k==GLFW_KEY_S)){activeTool=k==GLFW_KEY_G?TransformTool::Move:k==GLFW_KEY_R?TransformTool::Rotate:TransformTool::Scale;auto& obj=objects[size_t(selected)];transformStartPosition=obj.position;transformStartRotationX=obj.rotationX;transformStartRotationY=obj.rotationY;transformStartRotationZ=obj.rotationZ;transformStartScale=obj.scale;glfwGetCursorPos(w,&transformStartX,&transformStartY);transformModal=true;modalTransformAxis=0;transformDragging=false;dragging=false;return;}
     if(k==GLFW_KEY_M && (mods&GLFW_MOD_SHIFT) && !editMode && !objects.empty()){objects[size_t(selected)].mirrorX=!objects[size_t(selected)].mirrorX;updateTitle(w);std::cout<<(objects[size_t(selected)].mirrorX?"Mirror X enabled: ":"Mirror X disabled: ")<<objects[size_t(selected)].name<<"\\n";}
     // Keep primitive creation available without stealing Blender's Edit Mode 1/2/3 keys.
     if(!editMode && (mods&GLFW_MOD_SHIFT)) {
