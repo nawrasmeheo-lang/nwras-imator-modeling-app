@@ -2588,6 +2588,12 @@ int runModifierSelfTests() {
     check(std::isfinite(cameraMove.x)&&std::isfinite(cameraMove.y)&&std::isfinite(cameraMove.z)&&
           std::abs(cameraMove.x)+std::abs(cameraMove.y)+std::abs(cameraMove.z)>0.0f,
           "free object movement follows the viewport camera plane");
+    const Vec3 nearMove=cameraPlaneDelta(100.0f,0.0f,5.0f);
+    const Vec3 farMove=cameraPlaneDelta(100.0f,0.0f,10.0f);
+    const float nearLength=std::sqrt(nearMove.x*nearMove.x+nearMove.y*nearMove.y+nearMove.z*nearMove.z);
+    const float farLength=std::sqrt(farMove.x*farMove.x+farMove.y*farMove.y+farMove.z*farMove.z);
+    check(farLength>nearLength*1.9f&&farLength<nearLength*2.1f,
+          "camera-plane movement scales with selected object depth");
     const auto faceMoveVertices=selectedEditVertices(cubeTopo,EditSelectionMode::Face,0);
     const auto edgeMoveVertices=selectedEditVertices(cubeTopo,EditSelectionMode::Edge,0);
     check(faceMoveVertices.size()==4&&edgeMoveVertices.size()==2,
@@ -2617,7 +2623,7 @@ int runModifierSelfTests() {
     check(std::isfinite(localMove.x)&&std::isfinite(localMove.y)&&std::isfinite(localMove.z)&&
           std::abs(localMove.x)+std::abs(localMove.y)+std::abs(localMove.z)>0.01f,
           "Edit Mode movement converts camera-plane motion through object rotation and scale");
-    std::cout<<"Viewport and modeling self-tests: "<<(30-failures)<<"/30 passed\\n";
+    std::cout<<"Viewport and modeling self-tests: "<<(31-failures)<<"/31 passed\\n";
     return failures==0?0:1;
 }
 
