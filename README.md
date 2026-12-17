@@ -198,4 +198,4 @@ In Edit Mode, select a Vertex, Edge, or Face and use:
 - `I`: interactive face inset; move the mouse to set inset amount, Enter confirms, Esc cancels.
 - `X`, Delete, or Backspace: remove the selected vertex, edge (including adjacent faces), or face.
 
-These are initial modal mesh-editing tools. Multi-component selection, snapping, proportional editing, and full Blender behavior are not yet implemented. Scale is uniform by default; `X/Y/Z` constrains it to a local component axis.
+Object transform gizmo hit-testing is disabled in Edit Mode so clicks select mesh components instead. These are initial modal mesh-editing tools. Multi-component selection, snapping, proportional editing, and full Blender behavior are not yet implemented. Scale is uniform by default; `X/Y/Z` constrains it to a local component axis.
