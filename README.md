@@ -116,6 +116,12 @@ The left tool shelf changes its icon set according to the active mode; Vertex / 
 
 This is the workspace foundation for the remaining modes. Grab and Inflate now perform basic control-mesh sculpt deformation; Draw, Smooth, weight assignment, texture painting, and vertex-color painting are not yet implemented. Object Mode and Edit Mode retain their existing modeling behavior.
 
+## Viewport object picking
+
+Object Mode viewport selection now tests the projected triangles of evaluated mesh surfaces instead of selecting whichever object origin is nearest to the cursor. The hit test considers the frontmost triangle in camera depth, includes object transforms and the X Mirror display pass, and clears the active object when the user clicks empty viewport space. Outliner row selection remains available.
+
+This is a CPU screen-space triangle hit test; it is not yet a full GPU ID-buffer picker and has not been visually verified on the target Intel HD 4000 machine. Edit Mode vertex/edge/face picking and occlusion behavior remain separate follow-up work.
+
 ## Object transforms (keyboard modal foundation)
 
 - **G:** begin Move; move the mouse to adjust, optionally press **X**, **Y**, or **Z** to constrain to a world axis, then **Enter** to confirm or **Esc** to restore the starting transform.
