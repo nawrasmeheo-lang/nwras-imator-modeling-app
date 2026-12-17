@@ -2026,11 +2026,11 @@ void cursorMove(GLFWwindow* w,double x,double y) {
     if(editTransformModal&&selected>=0&&selected<int(objects.size())) {
         auto& obj=objects[size_t(selected)];
         EditTopology moved=editTransformStartTopology;
-        const Vec3 worldDelta=cameraPlaneDelta(float(x-editTransformStartX),float(y-editTransformStartY));
-        Vec3 localDelta=worldDeltaToObjectLocal(obj,worldDelta);
-        if(editTransformAxis==1){localDelta.y=0;localDelta.z=0;}
-        else if(editTransformAxis==2){localDelta.x=0;localDelta.z=0;}
-        else if(editTransformAxis==3){localDelta.x=0;localDelta.y=0;}
+        Vec3 worldDelta=cameraPlaneDelta(float(x-editTransformStartX),float(y-editTransformStartY));
+        if(editTransformAxis==1){worldDelta.y=0;worldDelta.z=0;}
+        else if(editTransformAxis==2){worldDelta.x=0;worldDelta.z=0;}
+        else if(editTransformAxis==3){worldDelta.x=0;worldDelta.y=0;}
+        const Vec3 localDelta=worldDeltaToObjectLocal(obj,worldDelta);
         const auto affected=selectedEditVertices(moved,editSelectionMode,editSelection);
         for(int index:affected) {
             auto& p=moved.vertices[size_t(index)];
