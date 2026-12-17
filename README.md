@@ -32,27 +32,29 @@ The workflow runs the built-in topology and sculpt self-tests before uploading t
 - **Left mouse drag on empty viewport:** orbit the view.
 - **Left click on an object / Outliner row:** select it.
 - **Drag a gizmo handle:** transform the selected object.
-- **G / R / S:** Move / Rotate / Scale tool.
+- **G / R / S:** choose the Move / Rotate / Scale gizmo (the current transform interaction is still gizmo-drag based, not Blender's full mouse-modal transform).
+- **Shift + D:** duplicate the selected object.
+- **X:** delete the selected object (Delete / Backspace remain aliases).
+- **Shift + 1 / 2 / 3 / 4:** add Cube / Sphere / Cylinder / Plane.
+- **Shift + M:** toggle local-X mirror display (application-specific shortcut).
 - **Mouse wheel:** zoom.
 - **Home:** reset view.
-- **1 / 2 / 3 / 4:** add Cube / Sphere / Cylinder / Plane.
-- **M:** toggle local-X mirror display.
-- **Ctrl + D:** duplicate selected object.
-- **Delete / Backspace:** delete selected object.
 - **Tab:** enter or leave Edit Mode.
 
 ### Edit Mode
-- **V / E / F:** Vertex / Edge / Face selection mode.
-- **Shift + E:** extrude selected face.
-- **I:** inset selected face.
-- **J:** merge selected vertex into its nearest vertex.
-- **K:** fill a closed boundary loop from a selected boundary edge.
-- **U:** subdivide selected face; shared edge midpoints are propagated to adjacent faces.
+- **1 / 2 / 3:** Vertex / Edge / Face selection mode.
+- **E:** extrude the selected face.
+- **I:** inset the selected face.
+- **M:** merge the selected vertex into its nearest vertex.
+- **F:** fill a boundary loop from a selected boundary edge.
+- **U:** subdivide the selected face; shared edge midpoints are propagated to adjacent faces.
 - **Ctrl + R:** start Loop Cut on a selected edge; mouse wheel changes cut count, Enter applies, Esc cancels.
-- **B:** start Bevel on a selected interior edge; mouse wheel changes segment count, Enter applies, Esc cancels.
-- **N:** start Knife on a selected face; drag from one boundary edge to another to make a straight cut.
+- **Ctrl + B:** start Bevel on a selected interior edge; mouse wheel changes segment count, Enter applies, Esc cancels.
+- **K:** start Knife on a selected face; drag from one boundary edge to another to make a straight cut.
 - **H:** bridge the two closed boundary loops in the selected object.
 - **Esc:** cancel an active modal tool.
+
+These are Blender-inspired bindings for the operations currently implemented. Full Blender parity is not claimed; for example, modal G/R/S transforms, multi-component selection, selection-all/deselect, and Undo/Redo still need implementation.
 
 ## Modeling tool constraints
 
