@@ -306,6 +306,9 @@ void drawObject(const MeshObject& m,bool active) {
 }
 // Compact 5x7 bitmap font for the lightweight viewport overlay.
 std::array<unsigned char,7> glyph(char c) {
+    // The compact bitmap font stores uppercase glyphs only. Normalize input so
+    // mixed-case object names and property labels remain readable in the UI.
+    if(c>='a'&&c<='z') c=char(c-'a'+'A');
     switch(c) {
     case 'A':return {14,17,17,31,17,17,17}; case 'B':return {30,17,17,30,17,17,30};
     case 'C':return {14,17,16,16,16,17,14}; case 'D':return {30,17,17,17,17,17,30};
