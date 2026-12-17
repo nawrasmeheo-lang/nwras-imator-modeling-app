@@ -1067,7 +1067,10 @@ bool bevelSelectedEdge(MeshObject& obj,int& selection,int segments=1,float width
         result.vertices.push_back({pa.x+(pp.x-pa.x)*width,pa.y+(pp.y-pa.y)*width,pa.z+(pp.z-pa.z)*width});
         int ca=int(result.vertices.size())-1;
         result.vertices.push_back({pb.x+(pn.x-pb.x)*width,pb.y+(pn.y-pb.y)*width,pb.z+(pn.z-pb.z)*width});
-        int cb=int(result.vertices.size())-1;cuts[side]={{ca,cb}};
+        int cb=int(result.vertices.size())-1;
+        const int nearA=a==edge.a?ca:cb;
+        const int nearB=a==edge.a?cb:ca;
+        cuts[side]={{nearA,nearB}};
         edgeCuts.push_back({key(a,prev),ca});edgeCuts.push_back({key(b,next),cb});
     }
     for(size_t fi=0;fi<topo.faces.size();++fi) {
@@ -1095,15 +1098,15 @@ bool bevelSelectedEdge(MeshObject& obj,int& selection,int segments=1,float width
         const float t=float(step)/float(segments);
         const float offset=std::sin(PI*t)*width*.12f;
         const Vec3& a0=result.vertices[size_t(cuts[0][0])];
-        const Vec3& a1=result.vertices[size_t(cuts[1][1])];
+        const Vec3& a1=result.vertices[size_t(cuts[1][0])];
         const Vec3& b0=result.vertices[size_t(cuts[0][1])];
-        const Vec3& b1=result.vertices[size_t(cuts[1][0])];
+        const Vec3& b1=result.vertices[size_t(cuts[1][1])];
         result.vertices.push_back({a0.x+(a1.x-a0.x)*t+bulge.x*offset,a0.y+(a1.y-a0.y)*t+bulge.y*offset,a0.z+(a1.z-a0.z)*t+bulge.z*offset});
         rowA.push_back(int(result.vertices.size())-1);
         result.vertices.push_back({b0.x+(b1.x-b0.x)*t+bulge.x*offset,b0.y+(b1.y-b0.y)*t+bulge.y*offset,b0.z+(b1.z-b0.z)*t+bulge.z*offset});
         rowB.push_back(int(result.vertices.size())-1);
     }
-    rowA.push_back(cuts[1][1]);rowB.push_back(cuts[1][0]);
+    rowA.push_back(cuts[1][0]);rowB.push_back(cuts[1][1]);
     for(int i=0;i<segments;++i)
         result.faces.push_back({{rowA[size_t(i)],rowB[size_t(i)],rowB[size_t(i+1)],rowA[size_t(i+1)]}});
     if(!validateTopology(result))return false;
