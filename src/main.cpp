@@ -130,11 +130,12 @@ std::vector<int> selectedEditVertices(const EditTopology& topo,EditSelectionMode
     result.erase(std::unique(result.begin(),result.end()),result.end());
     return result;
 }
-Vec3 cameraPlaneDelta(float dx,float dy) {
+Vec3 cameraPlaneDelta(float dx,float dy,float viewDepth=-1.0f) {
     const float yawRad=yaw*PI/180.0f;
     const float pitchRad=pitch*PI/180.0f;
     const float safeHeight=float(std::max(viewportHeight,1));
-    const float worldPerPixel=(2.0f*std::max(distance,0.1f)*std::tan(PI/8.0f))/safeHeight;
+    const float depth=viewDepth>0.0f?viewDepth:std::max(distance,0.1f);
+    const float worldPerPixel=(2.0f*depth*std::tan(PI/8.0f))/safeHeight;
     const float screenRight=dx*worldPerPixel;
     const float screenUp=-dy*worldPerPixel;
     const float rightX=std::cos(yawRad),rightZ=std::sin(yawRad);
@@ -2150,7 +2151,8 @@ void cursorMove(GLFWwindow* w,double x,double y) {
         if(!affected.empty()){const float inv=1.0f/float(affected.size());pivot.x*=inv;pivot.y*=inv;pivot.z*=inv;}
         const float dx=float(x-editTransformStartX),dy=float(y-editTransformStartY);
         if(editTransformKind==EditTransformKind::Move) {
-            Vec3 worldDelta=cameraPlaneDelta(dx,dy);
+            const auto cameraPoint=nwras::view::toCameraSpace({yaw,pitch,distance},{obj.position.x,obj.position.y,obj.position.z});
+            Vec3 worldDelta=cameraPlaneDelta(dx,dy,std::max(0.1f,-cameraPoint.z));
             if(editTransformAxis==1){worldDelta.y=0;worldDelta.z=0;}
             else if(editTransformAxis==2){worldDelta.x=0;worldDelta.z=0;}
             else if(editTransformAxis==3){worldDelta.x=0;worldDelta.y=0;}
@@ -2177,7 +2179,7 @@ void cursorMove(GLFWwindow* w,double x,double y) {
         if(!affected.empty())rebuildMeshFromTopology(obj,moved);
         updateTitle(w);return;
     }
-    if(transformModal&&selected>=0&&selected<int(objects.size())) {auto& obj=objects[size_t(selected)];const float dx=float(x-transformStartX),dy=float(y-transformStartY);if(activeTool==TransformTool::Move){if(modalTransformAxis==0){const Vec3 delta=cameraPlaneDelta(dx,dy);obj.position={transformStartPosition.x+delta.x,transformStartPosition.y+delta.y,transformStartPosition.z+delta.z};}else{float x0,y0,x1,y1;projectedGizmoAxis(modalTransformAxis,x0,y0,x1,y1);const double vx=x1-x0,vy=y1-y0,len=vx*vx+vy*vy;const float amount=len>1.0?float(((dx*vx+dy*vy)/len)*1.8):0.0f;obj.position=transformStartPosition;if(modalTransformAxis==1)obj.position.x+=amount;else if(modalTransformAxis==2)obj.position.y+=amount;else obj.position.z+=amount;}}else if(activeTool==TransformTool::Rotate){const float angle=(dx-dy)*.7f;obj.rotationX=transformStartRotationX;obj.rotationY=transformStartRotationY;obj.rotationZ=transformStartRotationZ;if(modalTransformAxis==1)obj.rotationX+=angle;else if(modalTransformAxis==2)obj.rotationY+=angle;else if(modalTransformAxis==3)obj.rotationZ+=angle;else obj.rotationY+=angle;}else obj.scale=std::clamp(transformStartScale+(dx-dy)*.005f,.05f,10.0f);updateTitle(w);return;}
+    if(transformModal&&selected>=0&&selected<int(objects.size())) {auto& obj=objects[size_t(selected)];const float dx=float(x-transformStartX),dy=float(y-transformStartY);if(activeTool==TransformTool::Move){if(modalTransformAxis==0){const auto cameraPoint=nwras::view::toCameraSpace({yaw,pitch,distance},{transformStartPosition.x,transformStartPosition.y,transformStartPosition.z});const Vec3 delta=cameraPlaneDelta(dx,dy,std::max(0.1f,-cameraPoint.z));obj.position={transformStartPosition.x+delta.x,transformStartPosition.y+delta.y,transformStartPosition.z+delta.z};}else{float x0,y0,x1,y1;projectedGizmoAxis(modalTransformAxis,x0,y0,x1,y1);const double vx=x1-x0,vy=y1-y0,len=vx*vx+vy*vy;const float amount=len>1.0?float(((dx*vx+dy*vy)/len)*1.8):0.0f;obj.position=transformStartPosition;if(modalTransformAxis==1)obj.position.x+=amount;else if(modalTransformAxis==2)obj.position.y+=amount;else obj.position.z+=amount;}}else if(activeTool==TransformTool::Rotate){const float angle=(dx-dy)*.7f;obj.rotationX=transformStartRotationX;obj.rotationY=transformStartRotationY;obj.rotationZ=transformStartRotationZ;if(modalTransformAxis==1)obj.rotationX+=angle;else if(modalTransformAxis==2)obj.rotationY+=angle;else if(modalTransformAxis==3)obj.rotationZ+=angle;else obj.rotationY+=angle;}else obj.scale=std::clamp(transformStartScale+(dx-dy)*.005f,.05f,10.0f);updateTitle(w);return;}
     if(transformDragging&&selected>=0&&selected<int(objects.size())) {
         auto& obj=objects[size_t(selected)];float dx=float(x-transformStartX),dy=float(y-transformStartY);
         if(activeTool==TransformTool::Move) {
