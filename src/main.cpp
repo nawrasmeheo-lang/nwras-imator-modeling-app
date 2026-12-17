@@ -2102,7 +2102,7 @@ void cursorMove(GLFWwindow* w,double x,double y) {
                 auto& p=moved.vertices[size_t(index)];float a=p.x-pivot.x,b=p.y-pivot.y,d=p.z-pivot.z;
                 if(editTransformAxis==1){p.y=pivot.y+b*c-d*sn;p.z=pivot.z+b*sn+d*c;}
                 else if(editTransformAxis==3){p.x=pivot.x+a*c-b*sn;p.y=pivot.y+a*sn+b*c;}
-                else {p.x=pivot.x+a*c+d*sn;p.z=pivot.z=-0.0f+pivot.z-a*sn+d*c;}
+                else {p.x=pivot.x+a*c+d*sn;p.z=pivot.z-a*sn+d*c;}
             }
         }
         if(!affected.empty())rebuildMeshFromTopology(obj,moved);
