@@ -1271,9 +1271,12 @@ bool applySculptStroke(MeshObject& obj,double cx,double cy,double dx,double dy,S
             Vec3 dw{(cameraRight.x*float(dx)-cameraUp.x*float(dy))*worldPerPixel*weight,
                     (cameraRight.y*float(dx)-cameraUp.y*float(dy))*worldPerPixel*weight,
                     (cameraRight.z*float(dx)-cameraUp.z*float(dy))*worldPerPixel*weight};
-            const float a=-obj.rotationY*PI/180.0f,scale=std::max(obj.scale,.001f);
-            deltaLocal={(std::cos(a)*dw.x+std::sin(a)*dw.z)/scale,dw.y/scale,
-                        (-std::sin(a)*dw.x+std::cos(a)*dw.z)/scale};
+            const float rx=-obj.rotationX*PI/180.0f,ry=-obj.rotationY*PI/180.0f,rz=-obj.rotationZ*PI/180.0f,scale=std::max(obj.scale,.001f);
+            const float cx=std::cos(rx),sx=std::sin(rx),cy=std::cos(ry),sy=std::sin(ry),cz=std::cos(rz),sz=std::sin(rz);
+            Vec3 local{cz*dw.x-sz*dw.y,sz*dw.x+cz*dw.y,dw.z};
+            local={cy*local.x-sy*local.z,local.y,sy*local.x+cy*local.z};
+            local={local.x,cx*local.y-sx*local.z,sx*local.y+cx*local.z};
+            deltaLocal={local.x/scale,local.y/scale,local.z/scale};
         } else if(brush==SculptBrush::Draw||brush==SculptBrush::Inflate) {
             Vec3 n=normals[i];float len=std::sqrt(n.x*n.x+n.y*n.y+n.z*n.z);
             if(len<1e-8f)continue;
