@@ -60,6 +60,10 @@ GLuint a=compile(GL_VERTEX_SHADER,vs),b=compile(GL_FRAGMENT_SHADER,fs);if(!a||!b
 program=createProgram();attach(program,a);attach(program,b);link(program);deleteShader(a);deleteShader(b);GLint ok=0;getProgram(program,GL_LINK_STATUS,&ok);if(!ok){char log[1024]{};programLog(program,1024,nullptr,log);std::cerr<<log<<"\\n";return false;}
 mvpLoc=uniformLoc(program,"mvp");modelViewLoc=uniformLoc(program,"modelView");colorLoc=uniformLoc(program,"tint");shadingLoc=uniformLoc(program,"shadingMode");genVAO(1,&vao);genBuf(1,&vbo);ready=true;return true;
 }
+void shutdown(){
+if(ready){if(vbo)deleteBuffers(1,&vbo);if(vao)deleteVAOs(1,&vao);if(program)deleteProgram(program);}
+vao=0;vbo=0;program=0;ready=false;
+}
 void draw(const std::vector<float>& data,float r,float g,float b,int shadingMode=1){
 if(!ready||data.empty()||data.size()%9!=0)return;
 GLfloat mv[16],pr[16],mvp[16];glGetFloatv(GL_MODELVIEW_MATRIX,mv);glGetFloatv(GL_PROJECTION_MATRIX,pr);
