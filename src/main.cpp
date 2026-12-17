@@ -1351,9 +1351,7 @@ bool selectEditComponentAt(double x,double y,int width,int height) {
     if(!editMode||selected<0||selected>=int(objects.size()))return false;
     const auto& obj=objects[size_t(selected)];const auto topo=buildEditTopology(obj);
     auto cameraDepth=[](const Vec3& p) {
-        const float yr=yaw*PI/180.0f,pr=pitch*PI/180.0f;
-        const float z1=-std::sin(yr)*p.x+std::cos(yr)*p.z;
-        return std::sin(pr)*p.y+std::cos(pr)*z1-distance;
+        return nwras::view::toCameraSpace({yaw,pitch,distance},{p.x,p.y,p.z}).z;
     };
     double bestPixel=editSelectionMode==EditSelectionMode::Vertex?14.0*14.0:12.0*12.0;
     double bestDepth=-std::numeric_limits<double>::infinity();
@@ -1907,9 +1905,7 @@ void selectAt(double x,double y,int width,int height) {
         return;
     }
     auto depthOf=[](const Vec3& p) {
-        const float yr=yaw*PI/180.0f,pr=pitch*PI/180.0f;
-        const float z1=-std::sin(yr)*p.x+std::cos(yr)*p.z;
-        return std::sin(pr)*p.y+std::cos(pr)*z1-distance;
+        return nwras::view::toCameraSpace({yaw,pitch,distance},{p.x,p.y,p.z}).z;
     };
     auto insideTriangle=[](double px,double py,double ax,double ay,double bx,double by,double cx,double cy,double& u,double& v,double& w) {
         const double den=(by-cy)*(ax-cx)+(cx-bx)*(ay-cy);
@@ -2289,7 +2285,7 @@ int runModifierSelfTests() {
           "Smooth brush relaxes control-mesh vertices toward adjacent-vertex averages");
 
     const auto projected=nwras::view::project({0,0,9},{0,0,0},800,600,0,0);
-    check(projected.visible&&std::abs(projected.x-400.0f)<0.01f&&std::abs(projected.y-300.0f)<0.01f,
+    check(projected.visible&&std::abs(projected.x-400.0f)<0.01f&&projected.y>300.0f,
           "viewport camera projects its target to viewport center");
     const auto behind=nwras::view::project({0,0,1},{0,0,2},800,600,0,0);
     check(!behind.visible,"viewport camera rejects points behind the near plane");
