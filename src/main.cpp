@@ -503,6 +503,44 @@ bool validateTopology(const EditTopology& topo) {
     return true;
 }
 
+bool deleteSelectedComponent(MeshObject& obj,EditSelectionMode mode,int selection) {
+    EditTopology source=buildEditTopology(obj);
+    if(selection<0)return false;
+    EditTopology result;result.vertices=source.vertices;
+    int removed=0;
+    for(size_t fi=0;fi<source.faces.size();++fi) {
+        const auto& face=source.faces[fi];
+        bool erase=false;
+        if(mode==EditSelectionMode::Face) erase=int(fi)==selection;
+        else if(mode==EditSelectionMode::Vertex) {
+            if(selection>=int(source.vertices.size()))return false;
+            erase=std::find(face.vertices.begin(),face.vertices.end(),selection)!=face.vertices.end();
+        } else if(mode==EditSelectionMode::Edge) {
+            if(selection>=int(source.edges.size()))return false;
+            const auto& edge=source.edges[size_t(selection)];
+            bool hasA=std::find(face.vertices.begin(),face.vertices.end(),edge.a)!=face.vertices.end();
+            bool hasB=std::find(face.vertices.begin(),face.vertices.end(),edge.b)!=face.vertices.end();
+            erase=hasA&&hasB;
+        }
+        if(erase)++removed;else result.faces.push_back(face);
+    }
+    if(removed==0)return false;
+    std::vector<bool> used(result.vertices.size(),false);
+    for(const auto& face:result.faces)for(int v:face.vertices)used[size_t(v)]=true;
+    std::vector<int> remap(result.vertices.size(),-1);
+    std::vector<Vec3> compact;compact.reserve(result.vertices.size());
+    for(size_t i=0;i<result.vertices.size();++i)if(used[i]) {
+        remap[i]=int(compact.size());compact.push_back(result.vertices[i]);
+    }
+    for(auto& face:result.faces)for(int& v:face.vertices)v=remap[size_t(v)];
+    result.vertices=std::move(compact);
+    if(!result.faces.empty()&&!validateTopology(result))return false;
+    if(result.faces.empty()) {
+        result.edges.clear();result.vertices.clear();
+    }
+    rebuildMeshFromTopology(obj,result);
+    return true;
+}
 void rebuildMeshFromTopology(MeshObject& obj,const EditTopology& topo) {
     if(!validateTopology(topo))return;
     obj.topology=topo;
@@ -2204,6 +2242,15 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
             editTransformModal=true;editTransformAxis=0;transformModal=false;dragging=false;transformDragging=false;return;
         }
     }
+    if(editMode&&selected>=0&&selected<int(objects.size())&&
+       (k==GLFW_KEY_X||k==GLFW_KEY_DELETE||k==GLFW_KEY_BACKSPACE)&&
+       !(mods&(GLFW_MOD_CONTROL|GLFW_MOD_ALT))) {
+        if(deleteSelectedComponent(objects[size_t(selected)],editSelectionMode,editSelection)) {
+            editSelection=-1;updateTitle(w);
+            std::cout<<"Deleted selected Edit Mode component.\\n";
+        }
+        return;
+    }
     if(k==GLFW_KEY_E && editMode && selected>=0 && selected<int(objects.size()) && editSelectionMode==EditSelectionMode::Face) {
         if(extrudeSelectedFace(objects[size_t(selected)],editSelection))std::cout<<"Extruded selected face.\\n";
     }
@@ -2378,12 +2425,24 @@ int runModifierSelfTests() {
     const auto edgeMoveVertices=selectedEditVertices(cubeTopo,EditSelectionMode::Edge,0);
     check(faceMoveVertices.size()==4&&edgeMoveVertices.size()==2,
           "Edit Mode move resolves unique vertices for selected faces and edges");
+    MeshObject deleteFaceMesh=makeCube();
+    check(deleteSelectedComponent(deleteFaceMesh,EditSelectionMode::Face,0)&&
+          deleteFaceMesh.topology.faces.size()==5&&validateTopology(deleteFaceMesh.topology),
+          "Edit Mode face deletion preserves valid open topology");
+    MeshObject deleteEdgeMesh=makeCube();
+    check(deleteSelectedComponent(deleteEdgeMesh,EditSelectionMode::Edge,0)&&
+          deleteEdgeMesh.topology.faces.size()==4&&validateTopology(deleteEdgeMesh.topology),
+          "Edit Mode edge deletion removes adjacent faces without invalid topology");
+    MeshObject deleteVertexMesh=makeCube();
+    check(deleteSelectedComponent(deleteVertexMesh,EditSelectionMode::Vertex,0)&&
+          deleteVertexMesh.topology.faces.size()==3&&validateTopology(deleteVertexMesh.topology),
+          "Edit Mode vertex deletion removes connected faces and compacts vertices");
     MeshObject rotatedMove=cube;rotatedMove.rotationX=21;rotatedMove.rotationY=-37;rotatedMove.rotationZ=14;rotatedMove.scale=2.0f;
     const Vec3 localMove=worldDeltaToObjectLocal(rotatedMove,{1.0f,2.0f,-0.5f});
     check(std::isfinite(localMove.x)&&std::isfinite(localMove.y)&&std::isfinite(localMove.z)&&
           std::abs(localMove.x)+std::abs(localMove.y)+std::abs(localMove.z)>0.01f,
           "Edit Mode movement converts camera-plane motion through object rotation and scale");
-    std::cout<<"Viewport and modeling self-tests: "<<(19-failures)<<"/19 passed\\n";
+    std::cout<<"Viewport and modeling self-tests: "<<(22-failures)<<"/22 passed\\n";
     return failures==0?0:1;
 }
 
