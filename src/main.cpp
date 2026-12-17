@@ -2063,10 +2063,10 @@ void key(GLFWwindow* w,int k,int,int action,int mods) {
         if(k==GLFW_KEY_4)addObject(w,makePlane());
     }
     if(k==GLFW_KEY_TAB && (mods&GLFW_MOD_SHIFT) && !objects.empty() && !editMode){selected=(selected+int(objects.size())-1)%int(objects.size());updateTitle(w);printObjects();}
-    if((k==GLFW_KEY_X||k==GLFW_KEY_DELETE||k==GLFW_KEY_BACKSPACE)&&!objects.empty() && !(mods&(GLFW_MOD_CONTROL|GLFW_MOD_ALT))) {
+    if(!editMode && (k==GLFW_KEY_X||k==GLFW_KEY_DELETE||k==GLFW_KEY_BACKSPACE)&&!objects.empty() && !(mods&(GLFW_MOD_CONTROL|GLFW_MOD_ALT))) {
         objects.erase(objects.begin()+selected);selected=objects.empty()?-1:std::min(selected,int(objects.size())-1);updateTitle(w);printObjects();
     }
-    if(k==GLFW_KEY_D&&(mods&GLFW_MOD_SHIFT)&&!objects.empty() && !(mods&GLFW_MOD_CONTROL)) {
+    if(!editMode && k==GLFW_KEY_D&&(mods&GLFW_MOD_SHIFT)&&!objects.empty() && !(mods&GLFW_MOD_CONTROL)) {
         MeshObject copy=objects[size_t(selected)];copy.name+=" Copy";copy.position.x+=1;copy.position.z+=1;
         objects.push_back(std::move(copy));selected=int(objects.size())-1;updateTitle(w);printObjects();
     }
