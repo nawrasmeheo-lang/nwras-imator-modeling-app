@@ -382,21 +382,35 @@ EditTopology buildEditTopologyFromTriangles(const MeshObject& obj) {
                 const Vec3 nb=normal(b);const float lb=std::sqrt(nb.x*nb.x+nb.y*nb.y+nb.z*nb.z);
                 if(lb<1e-8f)continue;
                 const float alignment=(na.x*nb.x+na.y*nb.y+na.z*nb.z)/(la*lb);
-                if(std::abs(alignment)<0.9999f)continue;
-                // The shared edge is the triangulation diagonal; keep only the four boundary vertices.
-                int start=-1,end=-1;
-                for(int k=0;k<3;++k) {
-                    int u=a.v[k],v=a.v[(k+1)%3];
-                    if(!((u==shared[0]&&v==shared[1])||(u==shared[1]&&v==shared[0]))) { start=u;end=v;break; }
+                if(alignment<0.9999f)continue;
+                // Build the quad by walking its four directed boundary edges.
+                // This preserves winding and avoids bow-tie vertex order.
+                std::vector<std::pair<int,int>> boundary;
+                auto appendBoundary=[&](const Triangle& tri) {
+                    for(int k=0;k<3;++k) {
+                        const int u=tri.v[k],v=tri.v[(k+1)%3];
+                        if((u==shared[0]&&v==shared[1])||(u==shared[1]&&v==shared[0]))continue;
+                        boundary.push_back({u,v});
+                    }
+                };
+                appendBoundary(a);appendBoundary(b);
+                if(boundary.size()!=4)continue;
+                std::vector<bool> edgeUsed(4,false);
+                polygon={boundary[0].first,boundary[0].second};edgeUsed[0]=true;
+                while(polygon.size()<4) {
+                    const int current=polygon.back();bool advanced=false;
+                    for(size_t e=0;e<boundary.size();++e) {
+                        if(!edgeUsed[e]&&boundary[e].first==current) {
+                            polygon.push_back(boundary[e].second);edgeUsed[e]=true;advanced=true;break;
+                        }
+                    }
+                    if(!advanced)break;
                 }
-                if(start<0)continue;
-                int bOther=other;
-                polygon={start,end,-1,bOther};
-                // Order the fourth vertex against the second triangle's directed boundary.
-                int third=-1;
-                for(int bv:b.v)if(bv!=shared[0]&&bv!=shared[1])third=bv;
-                polygon={start,end,third,-1};
-                for(int av:a.v)if(av!=start&&av!=end)polygon[3]=av;
+                if(polygon.size()!=4)continue;
+                bool closes=false;
+                for(size_t e=0;e<boundary.size();++e)
+                    if(!edgeUsed[e]&&boundary[e].first==polygon.back()&&boundary[e].second==polygon.front())closes=true;
+                if(!closes)continue;
                 used[j]=true;break;
             }
         }
