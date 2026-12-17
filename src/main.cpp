@@ -1544,23 +1544,35 @@ bool selectEditComponentAt(double x,double y,int width,int height) {
         for(size_t i=0;i<topo.faces.size();++i) {
             const auto& face=topo.faces[i];
             std::vector<std::array<double,2>> projected;projected.reserve(face.vertices.size());
-            Vec3 center{0,0,0};bool visible=true;
+            std::vector<double> depths;depths.reserve(face.vertices.size());
+            bool visible=true;
             for(int index:face.vertices) {
                 const Vec3& p=topo.vertices[size_t(index)];
                 float sx,sy;projectEditPoint(obj,p,sx,sy,width,height);
                 if(sx<0){visible=false;break;}
                 projected.push_back({double(sx),double(sy)});
-                const Vec3 world=editPointWorld(obj,p);center.x+=world.x;center.y+=world.y;center.z+=world.z;
+                depths.push_back(cameraDepth(editPointWorld(obj,p)));
             }
             if(visible&&pointInProjectedPolygon(x,y,projected)) {
-                const float inv=1.0f/float(face.vertices.size());
-                center.x*=inv;center.y*=inv;center.z*=inv;
-                const double depth=cameraDepth(center);
-                float centerX,centerY;Vec3 localCenter{0,0,0};
-                for(int index:face.vertices){const auto& p=topo.vertices[size_t(index)];localCenter.x+=p.x;localCenter.y+=p.y;localCenter.z+=p.z;}
-                localCenter.x*=inv;localCenter.y*=inv;localCenter.z*=inv;
-                projectEditPoint(obj,localCenter,centerX,centerY,width,height);
-                if(centerX>=0&&!occludedAt(centerX,centerY,depth)&&depth>bestDepth){bestDepth=depth;hit=int(i);}
+                double faceDepth=-std::numeric_limits<double>::infinity();
+                // Use the clicked point's perspective-correct depth, not the
+                // face centroid: large or tilted faces can overlap in screen space.
+                for(size_t j=1;j+1<projected.size();++j) {
+                    const auto& a=projected[0];const auto& b=projected[j];const auto& c=projected[j+1];
+                    const double den=(b[1]-c[1])*(a[0]-c[0])+(c[0]-b[0])*(a[1]-c[1]);
+                    if(std::abs(den)<1e-9)continue;
+                    const double u=((b[1]-c[1])*(x-c[0])+(c[0]-b[0])*(y-c[1]))/den;
+                    const double v=((c[1]-a[1])*(x-c[0])+(a[0]-c[0])*(y-c[1]))/den;
+                    const double w=1.0-u-v;
+                    if(u<-1e-5||v<-1e-5||w<-1e-5)continue;
+                    const double da=depths[0],db=depths[j],dc=depths[j+1];
+                    if(da>=-0.0001||db>=-0.0001||dc>=-0.0001)continue;
+                    const double inverseDepth=u/(-da)+v/(-db)+w/(-dc);
+                    if(inverseDepth>0.0)faceDepth=std::max(faceDepth,-1.0/inverseDepth);
+                }
+                if(std::isfinite(faceDepth)&&!occludedAt(x,y,faceDepth)&&faceDepth>bestDepth) {
+                    bestDepth=faceDepth;hit=int(i);
+                }
             }
         }
     }
