@@ -1796,10 +1796,25 @@ void drawToolShelf(int width,int height) {
                      active?1.0f:.70f,active?.78f:.73f,active?.30f:.76f);
         } else {
             rect(15,y,63,46,active?.22f:.065f,active?.15f:.073f,active?.04f:.085f);
-            drawUiIcon(46.5f,y+23,kinds[i],active);
+            drawUiIcon(46.5f,y+20,kinds[i],active);
+            if(appMode==AppMode::Object&&i>=2&&i<=4) {
+                const char* toolName=i==2?"MOVE":i==3?"ROTATE":"SCALE";
+                drawText(25,y+34,toolName,.78f,active?1.0f:.72f,active?.78f:.74f,active?.30f:.78f);
+            }
         }
     }
     glEnable(GL_DEPTH_TEST);glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
+}
+bool selectToolShelfAt(double x,double y) {
+    if(x<15.0||x>78.0||appMode!=AppMode::Object)return false;
+    const float firstY=float(viewportY)+12.0f;
+    const int index=int((y-firstY)/54.0f);
+    if(index<2||index>4)return false;
+    const float top=firstY+float(index)*54.0f;
+    if(y<top||y>top+46.0f)return false;
+    activeTool=index==2?TransformTool::Move:
+               index==3?TransformTool::Rotate:TransformTool::Scale;
+    return true;
 }
 bool selectSculptBrushAt(double x,double y) {
     if(appMode!=AppMode::Sculpt||x<15||x>78)return false;
@@ -2141,7 +2156,8 @@ void mouseButton(GLFWwindow* w,int button,int action,int) {
         dragging=false;transformDragging=false;double x,y;glfwGetCursorPos(w,&x,&y);
         if(std::abs(x-pressX)<5&&std::abs(y-pressY)<5) {
             int width,height;glfwGetFramebufferSize(w,&width,&height);
-            if(selectSculptBrushAt(x,y)) { /* brush selection handled by the Sculpt shelf */ }
+            if(selectToolShelfAt(x,y)) { /* Object Mode tool selected from the shelf. */ }
+            else if(selectSculptBrushAt(x,y)) { /* brush selection handled by the Sculpt shelf */ }
             else if(!selectEditModeAt(x,y,height)&&editMode) selectEditComponentAt(x,y,viewportWidth,viewportHeight);
             else if(!editMode&&appMode!=AppMode::Sculpt) selectAt(x,y,width,height);
             updateTitle(w);
