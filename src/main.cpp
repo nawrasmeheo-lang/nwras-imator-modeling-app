@@ -1,5 +1,6 @@
 #include "viewport_core.hpp"
 #include <GLFW/glfw3.h>
+#include "viewport_gl.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -93,10 +94,6 @@ Vec3 transformStartPosition{0,0,0};
 float transformStartRotation=0,transformStartScale=1;
 int viewportWidth=786,viewportHeight=570,viewportX=90,viewportY=145;
 
-void perspective(float fov,float aspect,float nearPlane,float farPlane) {
-    float top=nearPlane*std::tan(fov*PI/360.0f),right=top*aspect;
-    glFrustum(-right,right,-top,top,nearPlane,farPlane);
-}
 void drawGrid() {
     glLineWidth(1); glBegin(GL_LINES);
     for(int i=-20;i<=20;++i) {
@@ -1295,11 +1292,10 @@ void drawEditComponents(int width,int height) {
     const auto& obj=objects[size_t(selected)];const auto topo=buildEditTopology(obj);
     // Render edit components in the same 3D camera/depth space as the mesh.
     // A screen-space overlay without depth testing exposes rear-side geometry.
-    glViewport(viewportX,viewportY,viewportWidth,viewportHeight);
-    glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();
-    perspective(45.0f,float(viewportWidth)/float(std::max(viewportHeight,1)),.1f,100.0f);
-    glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
-    glTranslatef(0,-.25f,-distance);glRotatef(pitch,1,0,0);glRotatef(yaw,0,1,0);
+    glMatrixMode(GL_PROJECTION);glPushMatrix();
+    glMatrixMode(GL_MODELVIEW);glPushMatrix();
+    nwras::view::gl::beginSceneViewport(viewportX,viewportY,viewportWidth,viewportHeight,
+        {yaw,pitch,distance,-.25f,45.0f,.1f,100.0f});
     glTranslatef(obj.position.x,obj.position.y,obj.position.z);
     glRotatef(obj.rotationZ,0,0,1);glRotatef(obj.rotationY,0,1,0);glRotatef(obj.rotationX,1,0,0);glScalef(obj.scale,obj.scale,obj.scale);
     glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LEQUAL);
@@ -1332,7 +1328,7 @@ void drawEditComponents(int width,int height) {
         glEnd();
         glDisable(GL_POLYGON_OFFSET_FILL);glDisable(GL_BLEND);
     }
-    glDepthFunc(GL_LESS);glViewport(0,0,width,height);
+    nwras::view::gl::restoreOverlayDepthState();glViewport(0,0,width,height);
     glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
 }
 bool pointInProjectedPolygon(double x,double y,const std::vector<std::array<double,2>>& polygon) {
@@ -2311,9 +2307,8 @@ int main(int argc,char** argv) {
         int width=1,height=1;glfwGetFramebufferSize(window,&width,&height);
         viewportWidth=std::max(width-90-380,1);viewportHeight=std::max(height-140-43,1);viewportX=90;viewportY=140;
         glViewport(0,0,width,height);glClearColor(.025f,.027f,.030f,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
-        glViewport(viewportX,viewportY,viewportWidth,viewportHeight);
-        glMatrixMode(GL_PROJECTION);glLoadIdentity();perspective(45,float(viewportWidth)/float(std::max(viewportHeight,1)),.1f,100);
-        glMatrixMode(GL_MODELVIEW);glLoadIdentity();glTranslatef(0,-.25f,-distance);glRotatef(pitch,1,0,0);glRotatef(yaw,0,1,0);
+        nwras::view::gl::beginSceneViewport(viewportX,viewportY,viewportWidth,viewportHeight,
+            {yaw,pitch,distance,-.25f,45.0f,.1f,100.0f});
         drawGrid();for(size_t i=0;i<objects.size();++i)drawObject(objects[i],int(i)==selected);
         glViewport(0,0,width,height);
         drawOutliner(width,height);drawBrandFooter(width,height);drawTransformGizmo(width,height);drawEditComponents(width,height);drawViewportHeader(width,height);drawToolShelf(width,height);
