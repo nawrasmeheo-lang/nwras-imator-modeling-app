@@ -1278,32 +1278,47 @@ bool applySculptStroke(MeshObject& obj,double cx,double cy,double dx,double dy,S
 void drawEditComponents(int width,int height) {
     if(!editMode||selected<0||selected>=int(objects.size()))return;
     const auto& obj=objects[size_t(selected)];const auto topo=buildEditTopology(obj);
-    glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,width,height,0,-1,1);
-    glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();glDisable(GL_DEPTH_TEST);
+    // Render edit components in the same 3D camera/depth space as the mesh.
+    // A screen-space overlay without depth testing exposes rear-side geometry.
+    glViewport(viewportX,viewportY,viewportWidth,viewportHeight);
+    glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();
+    perspective(45.0f,float(viewportWidth)/float(std::max(viewportHeight,1)),.1f,100.0f);
+    glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
+    glTranslatef(0,-.25f,-distance);glRotatef(pitch,1,0,0);glRotatef(yaw,0,1,0);
+    glTranslatef(obj.position.x,obj.position.y,obj.position.z);
+    glRotatef(obj.rotationY,0,1,0);glScalef(obj.scale,obj.scale,obj.scale);
+    glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LEQUAL);
     if(editSelectionMode==EditSelectionMode::Vertex) {
         glPointSize(8);glBegin(GL_POINTS);
         for(size_t i=0;i<topo.vertices.size();++i) {
-            float x,y;projectEditPoint(obj,topo.vertices[i],x,y,viewportWidth,viewportHeight);
-            if(x<0)continue;
-            if(int(i)==editSelection)glColor3f(1.0f,.82f,.18f);else glColor3f(.22f,.82f,1.0f);
-            glVertex2f(x,y);
-        }glEnd();
+            if(int(i)==editSelection)glColor3f(1.0f,.82f,.18f);
+            else glColor3f(.22f,.82f,1.0f);
+            const Vec3& p=topo.vertices[i];glVertex3f(p.x,p.y,p.z);
+        }
+        glEnd();
     } else if(editSelectionMode==EditSelectionMode::Edge) {
-        glLineWidth(3);glBegin(GL_LINES);
+        glLineWidth(2.2f);glBegin(GL_LINES);
         for(size_t i=0;i<topo.edges.size();++i) {
-            float ax,ay,bx,by;projectEditPoint(obj,topo.vertices[size_t(topo.edges[i].a)],ax,ay,viewportWidth,viewportHeight);
-            projectEditPoint(obj,topo.vertices[size_t(topo.edges[i].b)],bx,by,viewportWidth,viewportHeight);
-            if(ax<0||bx<0)continue;
-            if(int(i)==editSelection)glColor3f(1.0f,.82f,.18f);else glColor3f(.22f,.82f,1.0f);
-            glVertex2f(ax,ay);glVertex2f(bx,by);
-        }glEnd();
+            if(int(i)==editSelection)glColor3f(1.0f,.82f,.18f);
+            else glColor3f(.22f,.82f,1.0f);
+            const Vec3& a=topo.vertices[size_t(topo.edges[i].a)];
+            const Vec3& b=topo.vertices[size_t(topo.edges[i].b)];
+            glVertex3f(a.x,a.y,a.z);glVertex3f(b.x,b.y,b.z);
+        }
+        glEnd();
     } else if(editSelection>=0&&editSelection<int(topo.faces.size())) {
         const auto& face=topo.faces[size_t(editSelection)];
-        glColor4f(1.0f,.72f,.12f,.38f);glBegin(GL_POLYGON);
-        for(int index:face.vertices) { float x,y;projectEditPoint(obj,topo.vertices[size_t(index)],x,y,width,height);glVertex2f(x,y); }
+        glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+        glEnable(GL_POLYGON_OFFSET_FILL);glPolygonOffset(-1.0f,-1.0f);
+        glColor4f(1.0f,.58f,.08f,.32f);glBegin(GL_POLYGON);
+        for(int index:face.vertices) {
+            const Vec3& p=topo.vertices[size_t(index)];glVertex3f(p.x,p.y,p.z);
+        }
         glEnd();
+        glDisable(GL_POLYGON_OFFSET_FILL);glDisable(GL_BLEND);
     }
-    glEnable(GL_DEPTH_TEST);glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
+    glDepthFunc(GL_LESS);glViewport(0,0,width,height);
+    glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);
 }
 bool pointInProjectedPolygon(double x,double y,const std::vector<std::array<double,2>>& polygon) {
     bool inside=false;
