@@ -23,6 +23,7 @@
 #define GL_LINK_STATUS 0x8B82
 #endif
 namespace nwras::render {
+enum class SurfaceShading : int { Solid=0, Studio=1, MatCapStyle=2 };
 class MeshRenderer {
 using GenVAO=void(APIENTRY*)(GLsizei,GLuint*); using BindVAO=void(APIENTRY*)(GLuint);
 using GenBuf=void(APIENTRY*)(GLsizei,GLuint*); using BindBuf=void(APIENTRY*)(GLenum,GLuint);
@@ -64,7 +65,7 @@ void shutdown(){
 if(ready){if(vbo)deleteBuffers(1,&vbo);if(vao)deleteVAOs(1,&vao);if(program)deleteProgram(program);}
 vao=0;vbo=0;program=0;ready=false;
 }
-void draw(const std::vector<float>& data,float r,float g,float b,int shadingMode=1){
+void draw(const std::vector<float>& data,float r,float g,float b,SurfaceShading shading=SurfaceShading::Studio){
 if(!ready||data.empty()||data.size()%9!=0)return;
 GLfloat mv[16],pr[16],mvp[16];glGetFloatv(GL_MODELVIEW_MATRIX,mv);glGetFloatv(GL_PROJECTION_MATRIX,pr);
 for(int c=0;c<4;++c)for(int row=0;row<4;++row){mvp[c*4+row]=0;for(int k=0;k<4;++k)mvp[c*4+row]+=pr[k*4+row]*mv[k*4+c];}
@@ -76,7 +77,7 @@ float nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx;float len=std::sqrt(nx*nx+ny*
 if(len<1e-8f){nx=0;ny=0;nz=1;}else{nx/=len;ny/=len;nz/=len;}
 for(int v=0;v<3;++v){const size_t p=i+size_t(v)*3;interleaved.push_back(data[p]);interleaved.push_back(data[p+1]);interleaved.push_back(data[p+2]);interleaved.push_back(nx);interleaved.push_back(ny);interleaved.push_back(nz);}
 }
-use(program);uniformMat(mvpLoc,1,GL_FALSE,mvp);uniformMat(modelViewLoc,1,GL_FALSE,mv);uniform3(colorLoc,r,g,b);uniform1i(shadingLoc,shadingMode);
+use(program);uniformMat(mvpLoc,1,GL_FALSE,mvp);uniformMat(modelViewLoc,1,GL_FALSE,mv);uniform3(colorLoc,r,g,b);uniform1i(shadingLoc,static_cast<int>(shading));
 bindVAO(vao);bindBuf(GL_ARRAY_BUFFER,vbo);bufData(GL_ARRAY_BUFFER,std::ptrdiff_t(interleaved.size()*sizeof(float)),interleaved.data(),GL_DYNAMIC_DRAW);
 enableAttr(0);attrPtr(0,3,GL_FLOAT,GL_FALSE,6*sizeof(float),nullptr);enableAttr(1);attrPtr(1,3,GL_FLOAT,GL_FALSE,6*sizeof(float),reinterpret_cast<const void*>(3*sizeof(float)));
 drawArrays(GL_TRIANGLES,0,GLsizei(interleaved.size()/6));bindVAO(0);use(0);
