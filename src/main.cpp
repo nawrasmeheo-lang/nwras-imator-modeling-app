@@ -1,6 +1,7 @@
 #include "viewport_core.hpp"
 #include <GLFW/glfw3.h>
 #include "viewport_gl.hpp"
+#include "viewport_mesh_renderer.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -11,6 +12,7 @@
 #include <vector>
 
 namespace {
+nwras::render::MeshRenderer meshRenderer;
 constexpr float PI=3.14159265358979323846f;
 struct Vec3 { float x,y,z; };
 struct EditEdge { int a,b; };
@@ -220,7 +222,7 @@ void drawObject(const MeshObject& m,bool active) {
         glPushMatrix();if(mirror<0)glScalef(-1,1,1);
         glColor3f(active?1.0f:.30f,active?.66f:.53f,active?.20f:.82f);
         glEnable(GL_POLYGON_OFFSET_FILL);glPolygonOffset(1.0f,1.0f);
-        glBegin(GL_TRIANGLES);for(const Vec3& v:renderTriangles)glVertex3f(v.x,v.y,v.z);glEnd();
+        std::vector<float> trianglePositions; trianglePositions.reserve(renderTriangles.size()*3); for(const Vec3& v:renderTriangles){trianglePositions.push_back(v.x);trianglePositions.push_back(v.y);trianglePositions.push_back(v.z);} meshRenderer.draw(trianglePositions,active?1.0f:.30f,active?.66f:.53f,active?.20f:.82f);
         glDisable(GL_POLYGON_OFFSET_FILL);
         if(active) {
             // Draw authoritative polygon edges only: triangulation diagonals are not mesh edges.
@@ -2317,6 +2319,7 @@ int main(int argc,char** argv) {
         glfwDestroyWindow(window);glfwTerminate();return 1;
     }
     glfwSwapInterval(1);
+    if(!meshRenderer.initialize()){std::cerr<<"Could not initialize the OpenGL 3.3 mesh renderer.\n";glfwDestroyWindow(window);glfwTerminate();return 1;}
     glfwSetFramebufferSizeCallback(window,framebufferSize);glfwSetMouseButtonCallback(window,mouseButton);
     glfwSetCursorPosCallback(window,cursorMove);glfwSetScrollCallback(window,scroll);glfwSetKeyCallback(window,key);
     glEnable(GL_DEPTH_TEST);glDisable(GL_CULL_FACE);addObject(window,makeCube());
@@ -2331,5 +2334,5 @@ int main(int argc,char** argv) {
         drawOutliner(width,height);drawBrandFooter(width,height);drawTransformGizmo(width,height);drawEditComponents(width,height);drawViewportHeader(width,height);drawToolShelf(width,height);
         glfwSwapBuffers(window);glfwPollEvents();
     }
-    glfwDestroyWindow(window);glfwTerminate();return 0;
+    meshRenderer.shutdown();glfwDestroyWindow(window);glfwTerminate();return 0;
 }
